@@ -1,0 +1,37 @@
+import { z } from 'zod'
+
+// Why: zod objects strip unknown keys, so new orca fields never break parsing;
+// only fields the collector depends on are required.
+export const cliEnvelopeSchema = z.object({
+  ok: z.boolean(),
+  result: z.unknown().optional(),
+  error: z.object({ code: z.string().optional(), message: z.string().optional() }).optional()
+})
+
+export const cliProjectSchema = z.object({
+  id: z.string().min(1),
+  displayName: z.string(),
+  sourceRepoIds: z.array(z.string()).default([]),
+  createdAt: z.number().nullable().optional()
+})
+
+export const projectListResultSchema = z.object({ projects: z.array(cliProjectSchema) })
+
+export const cliWorktreeSchema = z.object({
+  worktreeId: z.string().min(1),
+  repoId: z.string(),
+  repo: z.string().optional(),
+  path: z.string(),
+  branch: z.string().nullable().optional(),
+  isArchived: z.boolean().default(false),
+  isMainWorktree: z.boolean().default(false),
+  workspaceStatus: z.string().nullable().optional(),
+  createdAt: z.number().nullable().optional(),
+  lastActivityAt: z.number().nullable().optional(),
+  linkedPR: z.unknown().optional()
+})
+
+export const worktreePsResultSchema = z.object({
+  worktrees: z.array(cliWorktreeSchema),
+  truncated: z.boolean().default(false)
+})
