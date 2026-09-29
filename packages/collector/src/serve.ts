@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import type { Config } from './config.js'
+import { IngestStats } from './ingest.js'
 import { startPolling, type PollerDeps } from './poller.js'
 import { createMetricsServer } from './server.js'
 
@@ -18,7 +19,13 @@ export async function startCollector(opts: {
   deps: PollerDeps
 }): Promise<StartCollectorResult> {
   const { config, deps } = opts
-  const server = createMetricsServer({ state: deps.state, now: deps.now })
+  const server = createMetricsServer({
+    state: deps.state,
+    agents: deps.agents,
+    plugin: new IngestStats(),
+    runtime: deps.runtime,
+    now: deps.now
+  })
 
   const address = await new Promise<AddressInfo>((resolve, reject) => {
     const onError = (error: unknown): void => reject(error)

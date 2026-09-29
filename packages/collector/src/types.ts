@@ -16,6 +16,8 @@ export type WorktreeState = {
   createdAt: number | null
   lastActivityAt: number | null
   hasPR: boolean
+  liveTerminals: number
+  lastOutputAt: number | null
 }
 
 export type Snapshot = {
@@ -24,6 +26,18 @@ export type Snapshot = {
   truncated: boolean
   projects: ProjectState[]
   worktrees: WorktreeState[]
+  /** Agent panes from every worktree row, main worktrees included. */
+  agents: AgentPane[]
+}
+
+/** One agent pane as reported by `orca worktree ps`. User content (prompts, replies) is never kept. */
+export type AgentPane = {
+  paneKey: string
+  parentPaneKey: string | null
+  state: string
+  agentType: string | null
+  worktreeId: string
+  project: string
 }
 
 export type SourceStatus = {

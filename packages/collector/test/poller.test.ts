@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AgentTracker } from '../src/agents/tracker.js'
 import { OrcaCliError, type ExecFn } from '../src/orca/run-orca.js'
 import { pollOnce, startPolling, WORKTREE_PAGE_LIMIT, type PollerDeps } from '../src/poller.js'
 import { CollectorState } from '../src/state.js'
@@ -22,6 +23,7 @@ function deps(orca: OrcaState, calls: string[][] = []): PollerDeps & { logs: str
   let clock = START
   return {
     state: new CollectorState(),
+    agents: new AgentTracker(),
     exec: fakeOrca(orca, calls),
     orcaBin: 'orca',
     runtime: 'local',
@@ -103,6 +105,16 @@ describe('pollOnce', () => {
     await pollOnce(d)
     expect(d.state.listSnapshots()[0]?.snapshot.truncated).toBe(true)
     expect(d.logs.some((l) => l.includes('truncated'))).toBe(true)
+  })
+
+  it('feeds agent panes into the tracker', async () => {
+    const d = deps({
+      worktrees: [cliWorktree({ agents: [{ paneKey: 'p1', parentPaneKey: null, state: 'working', agentType: 'claude', prompt: 'x' }] })]
+    })
+    await pollOnce(d)
+    expect(d.agents.stats(START + 10_250).seconds).toEqual([
+      { runtime: 'local', project: 'alpha', worktree: 'r1::/work/alpha/feature-a', agentType: 'claude', state: 'working', seconds: 10 }
+    ])
   })
 })
 

@@ -1,19 +1,32 @@
 import type { CollectorState } from '../state.js'
-import type { ProjectState, SourceStatus, WorktreeState } from '../types.js'
+import type { AgentPane, ProjectState, SourceStatus, WorktreeState } from '../types.js'
 import { labelKey, type Labels, type MetricFamily, type Sample } from './types.js'
+import type { AgentStats } from '../agents/tracker.js'
+import type { PluginStats } from '../ingest.js'
 
 const MS_PER_SECOND = 1000
 
 type RuntimeWorktree = { runtime: string; worktree: WorktreeState }
 type RuntimeProject = { runtime: string; project: ProjectState }
+type RuntimeAgent = { runtime: string; agent: AgentPane }
 
-export function buildMetricFamilies(state: CollectorState): MetricFamily[] {
+export type ActivityStats = { agents: AgentStats; plugin: PluginStats }
+
+export const EMPTY_ACTIVITY: ActivityStats = {
+  agents: { seconds: [], transitions: [] },
+  plugin: { eventsTotal: [], rejectedTotal: 0, lastEventAt: null }
+}
+
+export function buildMetricFamilies(state: CollectorState, activity: ActivityStats): MetricFamily[] {
   const snapshots = state.listSnapshots()
   const worktrees: RuntimeWorktree[] = snapshots.flatMap(({ runtime, snapshot }) =>
     snapshot.worktrees.map((worktree) => ({ runtime, worktree }))
   )
   const projects: RuntimeProject[] = snapshots.flatMap(({ runtime, snapshot }) =>
     snapshot.projects.map((project) => ({ runtime, project }))
+  )
+  const agents: RuntimeAgent[] = snapshots.flatMap(({ runtime, snapshot }) =>
+    snapshot.agents.map((agent) => ({ runtime, agent }))
   )
   const statuses = state.listSourceStatuses()
 
@@ -103,6 +116,60 @@ export function buildMetricFamilies(state: CollectorState): MetricFamily[] {
       'orca_collector_snapshot_truncated',
       '1 when the last worktree listing hit its row limit.',
       snapshots.map(({ runtime, snapshot }) => ({ labels: { runtime }, value: snapshot.truncated ? 1 : 0 }))
+    ),
+    gauge(
+      'orca_agent_panes',
+      'Agent panes by agent type and state.',
+      countBy(agents, ({ runtime, agent }) => ({
+        runtime,
+        project: agent.project,
+        agent_type: agent.agentType ?? 'unknown',
+        state: agent.state,
+        subagent: String(agent.parentPaneKey !== null)
+      }))
+    ),
+    counter(
+      'orca_agent_state_seconds_total',
+      'Seconds agents spent in each state since the collector started.',
+      activity.agents.seconds.map((s) => ({
+        labels: { runtime: s.runtime, project: s.project, worktree: s.worktree, agent_type: s.agentType, state: s.state },
+        value: s.seconds
+      }))
+    ),
+    counter(
+      'orca_agent_state_transitions_total',
+      'Agent state transitions since the collector started.',
+      activity.agents.transitions.map((t) => ({
+        labels: { runtime: t.runtime, agent_type: t.agentType, from: t.from, to: t.to },
+        value: t.count
+      }))
+    ),
+    gauge(
+      'orca_workspace_live_terminals',
+      'Live terminals in the workspace.',
+      worktrees.map(({ runtime, worktree: w }) => ({ labels: worktreeLabels(runtime, w), value: w.liveTerminals }))
+    ),
+    gauge(
+      'orca_workspace_last_output_timestamp_seconds',
+      'Unix time of the last terminal output in the workspace.',
+      worktrees.flatMap(({ runtime, worktree: w }) =>
+        w.lastOutputAt === null ? [] : [{ labels: worktreeLabels(runtime, w), value: w.lastOutputAt / MS_PER_SECOND }]
+      )
+    ),
+    counter(
+      'orca_plugin_events_total',
+      'Events received from the Orca plugin since the collector started.',
+      activity.plugin.eventsTotal.map((e) => ({ labels: { event: e.event }, value: e.count }))
+    ),
+    counter(
+      'orca_plugin_events_rejected_total',
+      'Plugin events rejected as invalid since the collector started.',
+      [{ labels: {}, value: activity.plugin.rejectedTotal }]
+    ),
+    gauge(
+      'orca_plugin_last_event_timestamp_seconds',
+      'Unix time the collector last received a plugin event.',
+      activity.plugin.lastEventAt === null ? [] : [{ labels: {}, value: activity.plugin.lastEventAt / MS_PER_SECOND }]
     )
   ]
 }

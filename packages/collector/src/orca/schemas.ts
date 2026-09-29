@@ -17,6 +17,14 @@ export const cliProjectSchema = z.object({
 
 export const projectListResultSchema = z.object({ projects: z.array(cliProjectSchema) })
 
+// Why: only these fields are declared, so zod drops prompt/lastAssistantMessage/taskTitle/displayName.
+export const cliAgentSchema = z.object({
+  paneKey: z.string().min(1),
+  parentPaneKey: z.string().nullable().optional(),
+  state: z.string().min(1),
+  agentType: z.string().nullable().optional()
+})
+
 export const cliWorktreeSchema = z.object({
   worktreeId: z.string().min(1),
   repoId: z.string(),
@@ -28,7 +36,12 @@ export const cliWorktreeSchema = z.object({
   workspaceStatus: z.string().nullable().optional(),
   createdAt: z.number().nullable().optional(),
   lastActivityAt: z.number().nullable().optional(),
-  linkedPR: z.unknown().optional()
+  linkedPR: z.unknown().optional(),
+  // Why: each entry is validated individually in normalize.ts, so one malformed agent doesn't
+  // fail the whole poll.
+  agents: z.array(z.unknown()).default([]),
+  liveTerminalCount: z.number().int().nonnegative().default(0),
+  lastOutputAt: z.number().nullable().optional()
 })
 
 export const worktreePsResultSchema = z.object({

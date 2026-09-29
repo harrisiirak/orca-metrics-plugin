@@ -22,9 +22,12 @@ describe('normalizeSnapshot', () => {
           workspaceStatus: 'in-progress',
           createdAt: 1_790_000_000_000,
           lastActivityAt: 1_790_000_600_000,
-          hasPR: false
+          hasPR: false,
+          liveTerminals: 0,
+          lastOutputAt: null
         }
-      ]
+      ],
+      agents: []
     })
   })
 
@@ -80,5 +83,66 @@ describe('normalizeSnapshot', () => {
     expect(() => normalizeSnapshot(projectListResult(), worktreePsResult([broken]), NOW)).toThrow(
       ZodError
     )
+  })
+
+  it('maps unknown agent states to \'unknown\'', () => {
+    const snap = normalizeSnapshot(
+      projectListResult(),
+      worktreePsResult([cliWorktree({ agents: [{ paneKey: 'p1', state: 'bogus' }] })]),
+      NOW
+    )
+    expect(snap.agents).toEqual([
+      { paneKey: 'p1', parentPaneKey: null, state: 'unknown', agentType: null, worktreeId: 'r1::/work/alpha/feature-a', project: 'alpha' }
+    ])
+  })
+
+  it('drops malformed agent entries without failing the poll', () => {
+    const snap = normalizeSnapshot(
+      projectListResult(),
+      worktreePsResult([cliWorktree({ agents: [{ paneKey: 'p1', state: 'working' }, { state: 'x' }, 'junk'] })]),
+      NOW
+    )
+    expect(snap.agents).toEqual([
+      { paneKey: 'p1', parentPaneKey: null, state: 'working', agentType: null, worktreeId: 'r1::/work/alpha/feature-a', project: 'alpha' }
+    ])
+  })
+
+  it('collects agent panes from every row, including main worktrees, without user content', () => {
+    const snap = normalizeSnapshot(
+      projectListResult(),
+      worktreePsResult([
+        cliWorktree({
+          liveTerminalCount: 2,
+          lastOutputAt: 1_790_000_700_000,
+          agents: [
+            {
+              paneKey: 'p1',
+              parentPaneKey: null,
+              state: 'working',
+              agentType: 'claude',
+              prompt: 'SECRET prompt',
+              taskTitle: 'SECRET title',
+              displayName: 'SECRET name',
+              lastAssistantMessage: 'SECRET reply'
+            }
+          ]
+        }),
+        cliWorktree({
+          worktreeId: 'r1::/main',
+          path: '/main',
+          isMainWorktree: true,
+          lastOutputAt: 0,
+          agents: [{ paneKey: 'p2', parentPaneKey: 'p1', state: 'done' }]
+        })
+      ]),
+      NOW
+    )
+    expect(snap.agents).toEqual([
+      { paneKey: 'p1', parentPaneKey: null, state: 'working', agentType: 'claude', worktreeId: 'r1::/work/alpha/feature-a', project: 'alpha' },
+      { paneKey: 'p2', parentPaneKey: 'p1', state: 'done', agentType: null, worktreeId: 'r1::/main', project: 'alpha' }
+    ])
+    expect(snap.worktrees).toHaveLength(1)
+    expect(snap.worktrees[0]).toMatchObject({ liveTerminals: 2, lastOutputAt: 1_790_000_700_000 })
+    expect(JSON.stringify(snap)).not.toContain('SECRET')
   })
 })

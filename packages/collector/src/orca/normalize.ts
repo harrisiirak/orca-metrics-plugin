@@ -1,5 +1,6 @@
-import type { ProjectState, Snapshot, WorktreeState } from '../types.js'
-import { projectListResultSchema, worktreePsResultSchema } from './schemas.js'
+import { normalizeAgentState } from '../agents/tracker.js'
+import type { AgentPane, ProjectState, Snapshot, WorktreeState } from '../types.js'
+import { cliAgentSchema, projectListResultSchema, worktreePsResultSchema } from './schemas.js'
 
 const BRANCH_REF_PREFIX = 'refs/heads/'
 
@@ -22,21 +23,43 @@ export function normalizeSnapshot(
     }
   })
 
+  const projectOf = (row: { repoId: string; repo?: string | undefined }): string =>
+    projectNameByRepoId.get(row.repoId) ?? row.repo ?? row.repoId
+
   const worktrees: WorktreeState[] = ps.worktrees
     .filter((row) => !row.isMainWorktree)
     .map((row) => ({
       id: row.worktreeId,
-      project: projectNameByRepoId.get(row.repoId) ?? row.repo ?? row.repoId,
+      project: projectOf(row),
       branch: shortBranch(row.branch ?? ''),
       path: row.path,
       isArchived: row.isArchived,
       workspaceStatus: row.workspaceStatus ?? null,
       createdAt: positiveOrNull(row.createdAt),
       lastActivityAt: positiveOrNull(row.lastActivityAt),
-      hasPR: row.linkedPR != null
+      hasPR: row.linkedPR != null,
+      liveTerminals: row.liveTerminalCount,
+      lastOutputAt: positiveOrNull(row.lastOutputAt)
     }))
 
-  return { takenAt, truncated: ps.truncated, projects: projectStates, worktrees }
+  const agents: AgentPane[] = ps.worktrees.flatMap((row) =>
+    row.agents.flatMap((raw) => {
+      const agent = cliAgentSchema.safeParse(raw)
+      if (!agent.success) return []
+      return [
+        {
+          paneKey: agent.data.paneKey,
+          parentPaneKey: agent.data.parentPaneKey ?? null,
+          state: normalizeAgentState(agent.data.state),
+          agentType: agent.data.agentType ?? null,
+          worktreeId: row.worktreeId,
+          project: projectOf(row)
+        }
+      ]
+    })
+  )
+
+  return { takenAt, truncated: ps.truncated, projects: projectStates, worktrees, agents }
 }
 
 function shortBranch(ref: string): string {

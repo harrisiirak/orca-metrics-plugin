@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import { AgentTracker } from '../src/agents/tracker.js'
 import type { Config } from '../src/config.js'
 import type { ExecFn } from '../src/orca/run-orca.js'
 import type { PollerDeps } from '../src/poller.js'
@@ -15,6 +16,7 @@ function baseConfig(overrides: Partial<Config> = {}): Config {
 function baseDeps(exec: ExecFn): PollerDeps {
   return {
     state: new CollectorState(),
+    agents: new AgentTracker(),
     exec,
     orcaBin: 'orca',
     runtime: 'local',

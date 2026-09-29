@@ -16,6 +16,8 @@ const wt = (id: string, overrides: Partial<WorktreeState> = {}): WorktreeState =
   createdAt: T0,
   lastActivityAt: NOW - 300_000,
   hasPR: false,
+  liveTerminals: 0,
+  lastOutputAt: null,
   ...overrides
 })
 
@@ -25,7 +27,8 @@ function seeded(): CollectorState {
     takenAt: NOW,
     truncated: false,
     projects: [{ id: 'p1', name: 'alpha', repoIds: ['r1'], createdAt: T0 }],
-    worktrees: [wt('zeta', { hasPR: true }), wt('feature-a', { createdAt: null }), wt('old', { isArchived: true })]
+    worktrees: [wt('zeta', { hasPR: true }), wt('feature-a', { createdAt: null }), wt('old', { isArchived: true })],
+    agents: []
   })
   state.recordSuccess('local', 'cli', NOW, 0.2)
   return state

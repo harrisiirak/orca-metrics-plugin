@@ -1,4 +1,5 @@
 import { ZodError } from 'zod'
+import type { AgentTracker } from './agents/tracker.js'
 import { normalizeSnapshot } from './orca/normalize.js'
 import { runOrcaJson, type ExecFn } from './orca/run-orca.js'
 import type { CollectorState } from './state.js'
@@ -9,6 +10,7 @@ export const WORKTREE_PAGE_LIMIT = 10_000
 
 export type PollerDeps = {
   state: CollectorState
+  agents: AgentTracker
   exec: ExecFn
   orcaBin: string
   runtime: string
@@ -29,6 +31,20 @@ export async function pollOnce(deps: PollerDeps): Promise<PollResult> {
     const finishedAt = deps.now()
     const snapshot = normalizeSnapshot(projects, ps, finishedAt)
     state.setSnapshot(runtime, snapshot)
+    // Why: startedAt is the instant before the CLI calls, the closest we have to when orca
+    // actually observed the pane's state; finishedAt only marks when the collector heard back.
+    for (const agent of snapshot.agents) {
+      deps.agents.observe({
+        runtime,
+        paneKey: agent.paneKey,
+        state: agent.state,
+        at: startedAt,
+        source: 'poll',
+        worktreeId: agent.worktreeId,
+        project: agent.project,
+        agentType: agent.agentType
+      })
+    }
     state.recordSuccess(runtime, CLI_SOURCE, finishedAt, (finishedAt - startedAt) / 1000)
     if (snapshot.truncated) {
       deps.log(`[${runtime}] worktree list truncated at ${WORKTREE_PAGE_LIMIT} rows; some workspaces are missing`)

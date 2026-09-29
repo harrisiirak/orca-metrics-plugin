@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 1,
+  "id": "orca-metrics",
+  "publisher": "harri",
+  "name": "Orca Metrics",
+  "version": "0.2.0",
+  "description": "Forwards agent and worktree events to the local orca-metrics collector.",
+  "engines": { "orca": ">=1.4.0" },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "worktree.created" },
+      { "on": "worktree.removed" }
+    ]
+  },
+  "capabilities": [
+    { "kind": "storage" },
+    { "kind": "events:subscribe" },
+    { "kind": "settings:own" }
+  ]
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
+import { AgentTracker } from './agents/tracker.js'
 import { defaultConfigPath, loadConfig, type Config } from './config.js'
 import { defaultExec } from './orca/run-orca.js'
 import { pollOnce, type PollerDeps } from './poller.js'
@@ -35,6 +36,7 @@ async function main(argv: string[]): Promise<number> {
   const log = (message: string): void => console.error(`${new Date().toISOString()} ${message}`)
   const pollerDeps: PollerDeps = {
     state,
+    agents: new AgentTracker({ staleAfterMs: config.pollIntervalSec * 3000 }),
     exec: defaultExec,
     orcaBin: config.orcaBin,
     runtime: LOCAL_RUNTIME,
