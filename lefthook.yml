@@ -1,0 +1,9 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: prettier
+      glob: '*.{js,mjs,ts,json,yml,yaml}'
+      run: pnpm exec prettier --check {staged_files}
+    - name: eslint
+      glob: '*.{js,mjs,ts}'
+      run: pnpm exec eslint {staged_files}

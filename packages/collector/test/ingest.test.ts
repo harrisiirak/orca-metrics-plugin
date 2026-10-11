@@ -1,95 +1,158 @@
-import { describe, expect, it } from 'vitest'
-import { AgentTracker } from '../src/agents/tracker.js'
-import { INGEST_MAX_EVENTS, IngestStats, ingestBody, type IngestDeps } from '../src/ingest.js'
+import { describe, expect, it } from 'vitest';
+import { AgentTracker } from '../src/agents/tracker.js';
+import {
+  INGEST_MAX_EVENTS,
+  IngestStats,
+  ingestBody,
+  type IngestDeps,
+} from '../src/ingest.js';
 
-const T0 = 1_790_000_000_000
+const T0 = 1_790_000_000_000;
 
 function setup(): IngestDeps {
-  return { agents: new AgentTracker(), stats: new IngestStats(), runtime: 'local', now: () => T0 }
+  return {
+    agents: new AgentTracker(),
+    stats: new IngestStats(),
+    runtime: 'local',
+    now: () => T0,
+  };
 }
 
 const agentEvent = (payload: Record<string, unknown> = {}) => ({
   name: 'agent.status.changed',
   receivedAt: T0,
-  payload: { worktreeId: 'r1::/w/a', paneKey: 'p1', state: 'working', receivedAt: T0, ...payload }
-})
+  payload: {
+    worktreeId: 'r1::/w/a',
+    paneKey: 'p1',
+    state: 'working',
+    receivedAt: T0,
+    ...payload,
+  },
+});
 
-const body = (events: unknown[]) => JSON.stringify({ events })
+const body = (events: unknown[]) => JSON.stringify({ events });
 
 describe('ingestBody', () => {
   it('applies agent events to the tracker and counts them', () => {
-    const deps = setup()
-    expect(ingestBody(body([agentEvent()]), deps)).toEqual({ status: 200, body: { accepted: 1, rejected: 0 } })
+    const deps = setup();
+    expect(ingestBody(body([agentEvent()]), deps)).toEqual({
+      status: 200,
+      body: { accepted: 1, rejected: 0 },
+    });
     expect(deps.agents.stats(T0 + 1_000).seconds).toEqual([
-      { runtime: 'local', project: 'unknown', worktree: 'r1::/w/a', agentType: 'unknown', state: 'working', seconds: 1 }
-    ])
+      {
+        runtime: 'local',
+        project: 'unknown',
+        worktree: 'r1::/w/a',
+        agentType: 'unknown',
+        state: 'working',
+        seconds: 1,
+      },
+    ]);
     expect(deps.stats.snapshot()).toEqual({
       eventsTotal: [{ event: 'agent.status.changed', count: 1 }],
       rejectedTotal: 0,
-      lastEventAt: T0
-    })
-  })
+      lastEventAt: T0,
+    });
+  });
 
   it('uses the combined state and receivedAt even when mainAgent is present', () => {
-    const deps = setup()
+    const deps = setup();
     ingestBody(
-      body([agentEvent({ state: 'working', receivedAt: T0, mainAgent: { state: 'done', stateStartedAt: T0 - 2_000 } })]),
-      deps
-    )
+      body([
+        agentEvent({
+          state: 'working',
+          receivedAt: T0,
+          mainAgent: { state: 'done', stateStartedAt: T0 - 2_000 },
+        }),
+      ]),
+      deps,
+    );
     expect(deps.agents.stats(T0 + 1_000).seconds).toEqual([
-      { runtime: 'local', project: 'unknown', worktree: 'r1::/w/a', agentType: 'unknown', state: 'working', seconds: 1 }
-    ])
-  })
+      {
+        runtime: 'local',
+        project: 'unknown',
+        worktree: 'r1::/w/a',
+        agentType: 'unknown',
+        state: 'working',
+        seconds: 1,
+      },
+    ]);
+  });
 
   it('counts worktree events without touching the tracker', () => {
-    const deps = setup()
+    const deps = setup();
     const result = ingestBody(
       body([
-        { name: 'worktree.created', receivedAt: T0, payload: { worktreeId: 'w', path: '/w', branch: 'b' } },
-        { name: 'worktree.removed', receivedAt: T0, payload: { worktreeId: 'w', path: '/w' } }
+        {
+          name: 'worktree.created',
+          receivedAt: T0,
+          payload: { worktreeId: 'w', path: '/w', branch: 'b' },
+        },
+        {
+          name: 'worktree.removed',
+          receivedAt: T0,
+          payload: { worktreeId: 'w', path: '/w' },
+        },
       ]),
-      deps
-    )
-    expect(result).toEqual({ status: 200, body: { accepted: 2, rejected: 0 } })
-    expect(deps.agents.stats(T0).seconds).toEqual([])
+      deps,
+    );
+    expect(result).toEqual({ status: 200, body: { accepted: 2, rejected: 0 } });
+    expect(deps.agents.stats(T0).seconds).toEqual([]);
     expect(deps.stats.snapshot().eventsTotal).toEqual([
       { event: 'worktree.created', count: 1 },
-      { event: 'worktree.removed', count: 1 }
-    ])
-  })
+      { event: 'worktree.removed', count: 1 },
+    ]);
+  });
 
   it('rejects invalid events but still applies the valid ones', () => {
-    const deps = setup()
+    const deps = setup();
     const result = ingestBody(
-      body([agentEvent(), { name: 'agent.status.changed', receivedAt: T0, payload: {} }, { name: 'bogus', payload: {} }]),
-      deps
-    )
-    expect(result).toEqual({ status: 200, body: { accepted: 1, rejected: 2 } })
-    expect(deps.stats.snapshot().rejectedTotal).toBe(2)
-  })
+      body([
+        agentEvent(),
+        { name: 'agent.status.changed', receivedAt: T0, payload: {} },
+        { name: 'bogus', payload: {} },
+      ]),
+      deps,
+    );
+    expect(result).toEqual({ status: 200, body: { accepted: 1, rejected: 2 } });
+    expect(deps.stats.snapshot().rejectedTotal).toBe(2);
+  });
 
   it("maps unknown states to 'unknown'", () => {
-    const deps = setup()
-    ingestBody(body([agentEvent({ state: 'bogus' })]), deps)
+    const deps = setup();
+    ingestBody(body([agentEvent({ state: 'bogus' })]), deps);
     expect(deps.agents.stats(T0 + 1_000).seconds).toEqual([
-      { runtime: 'local', project: 'unknown', worktree: 'r1::/w/a', agentType: 'unknown', state: 'unknown', seconds: 1 }
-    ])
-  })
+      {
+        runtime: 'local',
+        project: 'unknown',
+        worktree: 'r1::/w/a',
+        agentType: 'unknown',
+        state: 'unknown',
+        seconds: 1,
+      },
+    ]);
+  });
 
   it('answers 400 for bodies that are not JSON or lack an events array', () => {
-    expect(ingestBody('not json', setup()).status).toBe(400)
-    expect(ingestBody(JSON.stringify({ nope: [] }), setup()).status).toBe(400)
-  })
+    expect(ingestBody('not json', setup()).status).toBe(400);
+    expect(ingestBody(JSON.stringify({ nope: [] }), setup()).status).toBe(400);
+  });
 
   it('rejects events dated in the future', () => {
-    const deps = setup()
-    const result = ingestBody(body([agentEvent({ receivedAt: T0 + 60_000 })]), deps)
-    expect(result).toEqual({ status: 200, body: { accepted: 0, rejected: 1 } })
-    expect(deps.agents.stats(T0 + 1_000).seconds).toEqual([])
-  })
+    const deps = setup();
+    const result = ingestBody(
+      body([agentEvent({ receivedAt: T0 + 60_000 })]),
+      deps,
+    );
+    expect(result).toEqual({ status: 200, body: { accepted: 0, rejected: 1 } });
+    expect(deps.agents.stats(T0 + 1_000).seconds).toEqual([]);
+  });
 
   it('answers 413 for too many events', () => {
-    const events = Array.from({ length: INGEST_MAX_EVENTS + 1 }, () => agentEvent())
-    expect(ingestBody(body(events), setup()).status).toBe(413)
-  })
-})
+    const events = Array.from({ length: INGEST_MAX_EVENTS + 1 }, () =>
+      agentEvent(),
+    );
+    expect(ingestBody(body(events), setup()).status).toBe(413);
+  });
+});

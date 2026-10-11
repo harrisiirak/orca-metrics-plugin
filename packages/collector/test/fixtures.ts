@@ -1,12 +1,19 @@
 export function envelope(result: unknown): string {
-  return JSON.stringify({ id: 'req-1', ok: true, result, _meta: { runtimeId: 'rt-1' } })
+  return JSON.stringify({
+    id: 'req-1',
+    ok: true,
+    result,
+    _meta: { runtimeId: 'rt-1' },
+  });
 }
 
 export function errorEnvelope(code: string, message: string): string {
-  return JSON.stringify({ id: 'req-1', ok: false, error: { code, message } })
+  return JSON.stringify({ id: 'req-1', ok: false, error: { code, message } });
 }
 
-export function cliProject(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+export function cliProject(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     id: 'repo:r1',
     displayName: 'alpha',
@@ -15,11 +22,13 @@ export function cliProject(overrides: Record<string, unknown> = {}): Record<stri
     sourceRepoIds: ['r1'],
     createdAt: 1_790_000_000_000,
     updatedAt: 1_790_000_000_000,
-    ...overrides
-  }
+    ...overrides,
+  };
 }
 
-export function cliWorktree(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+export function cliWorktree(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     workspaceKind: 'git',
     worktreeId: 'r1::/work/alpha/feature-a',
@@ -36,22 +45,24 @@ export function cliWorktree(overrides: Record<string, unknown> = {}): Record<str
     createdAt: 1_790_000_000_000,
     linkedPR: null,
     agents: [],
-    ...overrides
-  }
+    ...overrides,
+  };
 }
 
-export function projectListResult(projects: Record<string, unknown>[] = [cliProject()]): unknown {
-  return { projects }
+export function projectListResult(
+  projects: Record<string, unknown>[] = [cliProject()],
+): unknown {
+  return { projects };
 }
 
 export function worktreePsResult(
   worktrees: Record<string, unknown>[] = [cliWorktree()],
-  truncated = false
+  truncated = false,
 ): unknown {
   return {
     worktrees,
     hostScope: { hostIds: ['local'], omittedHostIds: [] },
     totalCount: worktrees.length,
-    truncated
-  }
+    truncated,
+  };
 }
