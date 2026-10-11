@@ -1,0 +1,129 @@
+# orca-metrics
+
+Metrics for [Orca](https://github.com/stablyai/orca) projects and workspaces.
+
+## Collector (stateless exporter)
+
+The collector polls the public `orca` CLI (`project list`, `worktree ps`) in the background and
+serves the current state as Prometheus metrics. There is no database; your metrics backend keeps
+the history. It needs Orca running locally and `orca` on `PATH`.
+
+```bash
+pnpm install
+pnpm build
+node packages/collector/dist/cli.js serve     # http://127.0.0.1:9464/metrics
+node packages/collector/dist/cli.js summary   # one-off terminal report (add --json for JSON)
+```
+
+Endpoints: `/metrics` (Prometheus), `/api/summary` (JSON), `/healthz`.
+
+### Config
+
+`~/.config/orca-metrics/config.yaml` (or `$XDG_CONFIG_HOME/orca-metrics/config.yaml`), all
+optional:
+
+```yaml
+host: 127.0.0.1
+port: 9464
+pollIntervalSec: 30
+orcaBin: orca
+```
+
+### Metrics
+
+A *workspace* is a non-main worktree; the project's own checkout is not counted.
+
+| Metric | Labels |
+|---|---|
+| `orca_workspace_info` (=1) | runtime, project, worktree, branch, status, archived |
+| `orca_workspace_created_timestamp_seconds` | runtime, project, worktree |
+| `orca_workspace_last_activity_timestamp_seconds` | runtime, project, worktree |
+| `orca_workspace_pr_linked` (0/1) | runtime, project, worktree |
+| `orca_workspaces` (count) | runtime, project, archived |
+| `orca_project_info` (=1), `orca_project_created_timestamp_seconds` | runtime, project, project_id |
+| `orca_collector_source_up`, `orca_collector_poll_errors_total`, `orca_collector_last_success_timestamp_seconds`, `orca_collector_poll_duration_seconds` | runtime, source |
+| `orca_collector_snapshot_truncated` (0/1) | runtime |
+
+If a poll fails, the last good snapshot is still served. Alert on `orca_collector_source_up == 0`
+or on a stale `orca_collector_last_success_timestamp_seconds`.
+
+### Lifecycle queries (PromQL)
+
+| Question | PromQL |
+|---|---|
+| Active workspaces per project | `sum by (project) (orca_workspaces{archived="false"})` |
+| Workspace age | `time() - orca_workspace_created_timestamp_seconds` |
+| Idle time | `time() - orca_workspace_last_activity_timestamp_seconds` |
+| Stale (idle > 7 days) | `count((time() - orca_workspace_last_activity_timestamp_seconds) > 7 * 86400)` |
+| Created in the last 24h (still present) | `count(orca_workspace_created_timestamp_seconds > time() - 86400)` |
+| Removed in the last 24h | `count(count by (runtime, worktree) (last_over_time(orca_workspace_info[1d])) unless on (runtime, worktree) orca_workspace_info)` |
+| Lifetime of workspaces removed in the last 24h | `(last_over_time(timestamp(orca_workspace_created_timestamp_seconds)[1d:1m]) - last_over_time(orca_workspace_created_timestamp_seconds[1d])) unless on (runtime, worktree) orca_workspace_created_timestamp_seconds` |
+| Time to first PR | `min_over_time(timestamp(orca_workspace_pr_linked == 1)[30d:5m]) - on (runtime, worktree) orca_workspace_created_timestamp_seconds` |
+
+The subquery resolutions (`1m`, `5m`) bound the precision of the removal and PR times.
+
+Gaps in scraping (the collector or Prometheus down longer than the 5-minute staleness window) make
+every workspace look removed in the "removed"/"lifetime" queries for that window; this is the
+accepted cost of the stateless design.
+
+## Agent activity and the Orca plugin
+
+The collector tracks how long each agent pane spends in each state (`working`, `blocked`, `waiting`, `done`).
+
+The poll of `orca worktree ps` alone gives poll-interval precision; the Orca plugin in `packages/plugin` forwards `agent.status.changed`, `worktree.created` and `worktree.removed` events to `POST /ingest`, so state changes between polls are timed exactly.
+
+Prompts, task titles and agent messages are never read or exported.
+
+### Installing the plugin
+
+Verified on Orca 1.4.221. The plugin system must be on (Settings › Plugins).
+
+1. Start the collector: `node packages/collector/dist/cli.js serve`.
+2. In Orca, open Settings › Plugins and add the folder `packages/plugin/plugin` (absolute path) as a local plugin. Adding the folder opens no dialog; the plugin row shows that it needs review.
+3. Click **Review & enable** on the Orca Metrics row, check that it asks for exactly storage, events and its own settings, then click **Enable plugin**.
+
+On a headless `orca serve` host, the plugin must be registered in the server's profile, since agent events come from the runtime; the desktop client paired to that server edits the server's settings.
+
+The plugin sends events to `http://127.0.0.1:9464/ingest`; the plugin setting `collectorUrl` overrides it.
+
+While the collector is down, the plugin buffers up to 500 events in its storage and delivers them with the next event after the collector is back; there is no retry timer, so buffered events wait for the next agent state change.
+
+### Metrics
+
+| Metric | Type | Labels |
+|---|---|---|
+| `orca_agent_panes` | gauge | runtime, project, agent_type, state, subagent |
+| `orca_agent_state_seconds_total` | counter | runtime, project, worktree, agent_type, state |
+| `orca_agent_state_transitions_total` | counter | runtime, agent_type, from, to |
+| `orca_workspace_live_terminals` | gauge | runtime, project, worktree |
+| `orca_workspace_last_output_timestamp_seconds` | gauge | runtime, project, worktree |
+| `orca_plugin_events_total` | counter | event |
+| `orca_plugin_events_rejected_total` | counter | - |
+| `orca_plugin_last_event_timestamp_seconds` | gauge | - |
+
+`agent_type` is `unknown` until a poll supplies it, and `subagent` is `true` for panes with a parent pane.
+
+Counters live in memory and reset when the collector restarts; `rate()` and `increase()` handle the reset.
+
+`orca_plugin_last_event_timestamp_seconds` is absent until the first event arrives.
+
+### Agent queries (PromQL)
+
+| Question | PromQL |
+|---|---|
+| Agent busy time per day, by agent type | `sum by (agent_type) (increase(orca_agent_state_seconds_total{state="working"}[1d]))` |
+| Time agents waited on you, per day | `sum(increase(orca_agent_state_seconds_total{state=~"blocked\|waiting"}[1d]))` |
+| Agents working right now | `sum by (agent_type) (orca_agent_panes{state="working"})` |
+| Plugin delivering (while agents are active) | `time() - orca_plugin_last_event_timestamp_seconds < 3600` |
+
+`/ingest` is unauthenticated and bound to localhost; any local process can post to it.
+
+## Running the collector as a service
+
+`scripts/install-service.sh` builds the collector and installs it as the systemd user service `orca-metrics.service`; re-running it rebuilds, rewrites the unit and restarts the service.
+
+The unit runs as the current user, because the `orca` CLI talks to that user's Orca runtime; it starts at boot only when lingering is on (`loginctl enable-linger`).
+
+`NODE_BIN` and `ORCA_BIN` override the `node` and `orca` found on `PATH`; with nvm, `NODE_BIN=~/.nvm/current/bin/node` keeps the unit working across Node upgrades.
+
+Logs: `journalctl --user -u orca-metrics`.
