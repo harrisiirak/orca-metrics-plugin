@@ -127,3 +127,50 @@ The unit runs as the current user, because the `orca` CLI talks to that user's O
 `NODE_BIN` and `ORCA_BIN` override the `node` and `orca` found on `PATH`; with nvm, `NODE_BIN=~/.nvm/current/bin/node` keeps the unit working across Node upgrades.
 
 Logs: `journalctl --user -u orca-metrics`.
+
+## Scraping the metrics
+
+The collector keeps no history; a Prometheus-compatible backend scrapes `/metrics` and stores it.
+
+`/metrics` and `/ingest` share one listen address, and `/ingest` accepts writes without authentication, so exposing the collector beyond localhost also exposes `/ingest`.
+
+### Alloy on the collector host (recommended)
+
+The collector stays on `127.0.0.1`; Alloy scrapes it locally and remote-writes the samples. The Prometheus server must run with `--web.enable-remote-write-receiver`.
+
+```alloy
+prometheus.scrape "orca_metrics" {
+  targets         = [{ __address__ = "127.0.0.1:9464", instance = "<host name>" }]
+  job_name        = "orca_metrics"
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.orca_metrics.receiver]
+}
+
+prometheus.remote_write "orca_metrics" {
+  endpoint {
+    url = "https://<prometheus host>/api/v1/write"
+  }
+}
+```
+
+If the Alloy config already has a `prometheus.remote_write` component, forward to its receiver instead of adding a second one.
+
+### Prometheus scraping the collector directly
+
+Set `host` in the collector config to an address Prometheus can reach, and restrict port 9464 to the Prometheus host with a firewall rule, since `/ingest` becomes reachable too.
+
+```yaml
+# ~/.config/orca-metrics/config.yaml
+host: 0.0.0.0
+```
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: orca_metrics
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['<collector host>:9464']
+```
+
+A 30 s scrape interval matches the default `pollIntervalSec`; scraping faster returns the same snapshot more often.
