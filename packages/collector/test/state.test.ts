@@ -4,7 +4,7 @@ import type { Snapshot } from '../src/types.js'
 
 const T0 = 1_790_000_000_000
 
-const snap = (takenAt: number): Snapshot => ({ takenAt, truncated: false, projects: [], worktrees: [], agents: [] })
+const snap = (takenAt: number): Snapshot => ({ takenAt, observedAt: takenAt, truncated: false, projects: [], worktrees: [], agents: [] })
 
 describe('CollectorState', () => {
   it('starts empty', () => {

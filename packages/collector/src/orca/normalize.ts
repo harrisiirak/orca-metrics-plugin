@@ -7,7 +7,8 @@ const BRANCH_REF_PREFIX = 'refs/heads/'
 export function normalizeSnapshot(
   projectsResult: unknown,
   psResult: unknown,
-  takenAt: number
+  takenAt: number,
+  observedAt: number
 ): Snapshot {
   const { projects } = projectListResultSchema.parse(projectsResult)
   const ps = worktreePsResultSchema.parse(psResult)
@@ -30,6 +31,7 @@ export function normalizeSnapshot(
     .filter((row) => !row.isMainWorktree)
     .map((row) => ({
       id: row.worktreeId,
+      hostId: row.hostId,
       project: projectOf(row),
       branch: shortBranch(row.branch ?? ''),
       path: row.path,
@@ -59,7 +61,7 @@ export function normalizeSnapshot(
     })
   )
 
-  return { takenAt, truncated: ps.truncated, projects: projectStates, worktrees, agents }
+  return { takenAt, observedAt, truncated: ps.truncated, projects: projectStates, worktrees, agents }
 }
 
 function shortBranch(ref: string): string {

@@ -4,17 +4,20 @@ import { normalizeSnapshot } from '../src/orca/normalize.js'
 import { cliWorktree, projectListResult, worktreePsResult } from './fixtures.js'
 
 const NOW = 1_790_001_000_000
+const POLL_START = NOW - 500
 
 describe('normalizeSnapshot', () => {
   it('maps a workspace row to WorktreeState with the project name and a short branch', () => {
-    const snap = normalizeSnapshot(projectListResult(), worktreePsResult(), NOW)
+    const snap = normalizeSnapshot(projectListResult(), worktreePsResult(), NOW, POLL_START)
     expect(snap).toEqual({
       takenAt: NOW,
+      observedAt: POLL_START,
       truncated: false,
       projects: [{ id: 'repo:r1', name: 'alpha', repoIds: ['r1'], createdAt: 1_790_000_000_000 }],
       worktrees: [
         {
           id: 'r1::/work/alpha/feature-a',
+          hostId: 'local',
           project: 'alpha',
           branch: 'feature-a',
           path: '/work/alpha/feature-a',
@@ -31,11 +34,20 @@ describe('normalizeSnapshot', () => {
     })
   })
 
+  it('keeps the host id and treats a row without one as local', () => {
+    const noHost = cliWorktree({ worktreeId: 'r1::/work/alpha/b', path: '/work/alpha/b' })
+    delete noHost.hostId
+    const remote = cliWorktree({ worktreeId: 'r1::/work/alpha/c', path: '/work/alpha/c', hostId: 'ssh-box' })
+    const snap = normalizeSnapshot(projectListResult(), worktreePsResult([noHost, remote]), NOW, POLL_START)
+    expect(snap.worktrees.map((w) => w.hostId)).toEqual(['local', 'ssh-box'])
+  })
+
   it('excludes main worktrees', () => {
     const snap = normalizeSnapshot(
       projectListResult(),
       worktreePsResult([cliWorktree({ isMainWorktree: true })]),
-      NOW
+      NOW,
+      POLL_START
     )
     expect(snap.worktrees).toEqual([])
   })
@@ -43,7 +55,7 @@ describe('normalizeSnapshot', () => {
   it('treats missing createdAt and lastActivityAt of 0 as unknown', () => {
     const row = cliWorktree({ lastActivityAt: 0 })
     delete row.createdAt
-    const [wt] = normalizeSnapshot(projectListResult(), worktreePsResult([row]), NOW).worktrees
+    const [wt] = normalizeSnapshot(projectListResult(), worktreePsResult([row]), NOW, POLL_START).worktrees
     expect(wt?.createdAt).toBeNull()
     expect(wt?.lastActivityAt).toBeNull()
   })
@@ -52,7 +64,8 @@ describe('normalizeSnapshot', () => {
     const snap = normalizeSnapshot(
       projectListResult([]),
       worktreePsResult([cliWorktree({ repoId: 'orphan', repo: 'orphan-repo' })]),
-      NOW
+      NOW,
+      POLL_START
     )
     expect(snap.worktrees[0]?.project).toBe('orphan-repo')
   })
@@ -61,7 +74,8 @@ describe('normalizeSnapshot', () => {
     const snap = normalizeSnapshot(
       projectListResult(),
       worktreePsResult([cliWorktree({ linkedPR: { number: 7 } })], true),
-      NOW
+      NOW,
+      POLL_START
     )
     expect(snap.worktrees[0]?.hasPR).toBe(true)
     expect(snap.truncated).toBe(true)
@@ -69,18 +83,18 @@ describe('normalizeSnapshot', () => {
 
   it('normalizes archived rows with their workspace status intact', () => {
     const row = cliWorktree({ isArchived: true, workspaceStatus: 'completed' })
-    const [wt] = normalizeSnapshot(projectListResult(), worktreePsResult([row]), NOW).worktrees
+    const [wt] = normalizeSnapshot(projectListResult(), worktreePsResult([row]), NOW, POLL_START).worktrees
     expect(wt?.isArchived).toBe(true)
     expect(wt?.workspaceStatus).toBe('completed')
   })
 
   it('ignores unknown fields and rejects rows missing required ones', () => {
     expect(() =>
-      normalizeSnapshot(projectListResult(), worktreePsResult([cliWorktree({ extra: 1 })]), NOW)
+      normalizeSnapshot(projectListResult(), worktreePsResult([cliWorktree({ extra: 1 })]), NOW, POLL_START)
     ).not.toThrow()
     const broken = cliWorktree()
     delete broken.worktreeId
-    expect(() => normalizeSnapshot(projectListResult(), worktreePsResult([broken]), NOW)).toThrow(
+    expect(() => normalizeSnapshot(projectListResult(), worktreePsResult([broken]), NOW, POLL_START)).toThrow(
       ZodError
     )
   })
@@ -89,7 +103,8 @@ describe('normalizeSnapshot', () => {
     const snap = normalizeSnapshot(
       projectListResult(),
       worktreePsResult([cliWorktree({ agents: [{ paneKey: 'p1', state: 'bogus' }] })]),
-      NOW
+      NOW,
+      POLL_START
     )
     expect(snap.agents).toEqual([
       { paneKey: 'p1', parentPaneKey: null, state: 'unknown', agentType: null, worktreeId: 'r1::/work/alpha/feature-a', project: 'alpha' }
@@ -100,7 +115,8 @@ describe('normalizeSnapshot', () => {
     const snap = normalizeSnapshot(
       projectListResult(),
       worktreePsResult([cliWorktree({ agents: [{ paneKey: 'p1', state: 'working' }, { state: 'x' }, 'junk'] })]),
-      NOW
+      NOW,
+      POLL_START
     )
     expect(snap.agents).toEqual([
       { paneKey: 'p1', parentPaneKey: null, state: 'working', agentType: null, worktreeId: 'r1::/work/alpha/feature-a', project: 'alpha' }
@@ -135,7 +151,8 @@ describe('normalizeSnapshot', () => {
           agents: [{ paneKey: 'p2', parentPaneKey: 'p1', state: 'done' }]
         })
       ]),
-      NOW
+      NOW,
+      POLL_START
     )
     expect(snap.agents).toEqual([
       { paneKey: 'p1', parentPaneKey: null, state: 'working', agentType: 'claude', worktreeId: 'r1::/work/alpha/feature-a', project: 'alpha' },

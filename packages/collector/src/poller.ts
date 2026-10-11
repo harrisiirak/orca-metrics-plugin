@@ -29,7 +29,7 @@ export async function pollOnce(deps: PollerDeps): Promise<PollResult> {
       runOrcaJson(deps.exec, deps.orcaBin, ['worktree', 'ps', '--limit', String(WORKTREE_PAGE_LIMIT)])
     ])
     const finishedAt = deps.now()
-    const snapshot = normalizeSnapshot(projects, ps, finishedAt)
+    const snapshot = normalizeSnapshot(projects, ps, finishedAt, startedAt)
     state.setSnapshot(runtime, snapshot)
     // Why: startedAt is the instant before the CLI calls, the closest we have to when orca
     // actually observed the pane's state; finishedAt only marks when the collector heard back.
@@ -59,14 +59,17 @@ export async function pollOnce(deps: PollerDeps): Promise<PollResult> {
   }
 }
 
-export function startPolling(deps: PollerDeps, intervalMs: number): () => Promise<void> {
+/** Polls now and every `intervalMs` after each poll finishes; `onSuccess` runs after each successful poll. */
+export function startPolling(deps: PollerDeps, intervalMs: number, onSuccess?: () => void): () => Promise<void> {
   let stopped = false
   let timer: NodeJS.Timeout | undefined
   let inFlight: Promise<void> = Promise.resolve()
 
   const tick = (): void => {
-    inFlight = pollOnce(deps).then(() => {
-      if (!stopped) timer = setTimeout(tick, intervalMs)
+    inFlight = pollOnce(deps).then((result) => {
+      if (stopped) return
+      if (result.ok) onSuccess?.()
+      timer = setTimeout(tick, intervalMs)
     })
   }
   tick()

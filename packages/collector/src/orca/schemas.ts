@@ -25,9 +25,14 @@ export const cliAgentSchema = z.object({
   agentType: z.string().nullable().optional()
 })
 
+/** Host id Orca reports for workspaces on the machine running the collector. */
+export const LOCAL_HOST_ID = 'local'
+
 export const cliWorktreeSchema = z.object({
   worktreeId: z.string().min(1),
   repoId: z.string(),
+  // Why: rows from older Orca versions carry no host id and are local.
+  hostId: z.string().default(LOCAL_HOST_ID),
   repo: z.string().optional(),
   path: z.string(),
   branch: z.string().nullable().optional(),

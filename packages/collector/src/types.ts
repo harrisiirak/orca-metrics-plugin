@@ -8,6 +8,8 @@ export type ProjectState = {
 /** A workspace: a non-main Orca worktree. Timestamps are epoch milliseconds. */
 export type WorktreeState = {
   id: string
+  /** Orca host the workspace lives on; 'local' for this machine. */
+  hostId: string
   project: string
   branch: string
   path: string
@@ -22,6 +24,8 @@ export type WorktreeState = {
 
 export type Snapshot = {
   takenAt: number
+  /** When the poll that produced this snapshot started, before the CLI calls (epoch ms). */
+  observedAt: number
   /** True when `orca worktree ps` hit its row limit; absent rows are not evidence of removal. */
   truncated: boolean
   projects: ProjectState[]
@@ -49,4 +53,27 @@ export type SourceStatus = {
   /** Failed polls since the collector started; in-memory, resets on restart. */
   errorsTotal: number
   lastPollDurationSeconds: number | null
+}
+
+/** A directory found at `<workspace root>/<project>/<name>`. `mtimeMs` is epoch milliseconds. */
+export type WorkspaceDir = {
+  path: string
+  project: string
+  mtimeMs: number
+}
+
+/** A leftover worktree: a directory Orca does not list, or an Orca workspace whose directory is gone. */
+export type Orphan = {
+  kind: 'untracked_dir' | 'missing_dir'
+  project: string
+  path: string
+}
+
+/** One filesystem sample of the local runtime. `bytes` is null for `missing_dir` leftovers and for leftovers that cannot be read. */
+export type FilesystemSample = {
+  takenAt: number
+  orphans: (Orphan & { bytes: number | null })[]
+  workspaceSizes: { worktreeId: string; project: string; bytes: number }[]
+  /** When the sample that last compared the disk with the snapshot ran (ms); null if it never has. */
+  orphansCheckedAt: number | null
 }

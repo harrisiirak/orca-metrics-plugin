@@ -67,6 +67,12 @@ describe('pollOnce', () => {
     ])
   })
 
+  it('marks the snapshot as observed at the time before the CLI calls', async () => {
+    const d = deps({ worktrees: [] })
+    await pollOnce(d)
+    expect(d.state.listSnapshots()[0]?.snapshot).toMatchObject({ observedAt: START + 250, takenAt: START + 500 })
+  })
+
   it('keeps the last good snapshot when orca becomes unavailable', async () => {
     const orca: OrcaState = { worktrees: [cliWorktree()] }
     const d = deps(orca)
@@ -130,5 +136,18 @@ describe('startPolling', () => {
     expect(callsAtStop).toBeGreaterThanOrEqual(4)
     await new Promise((resolve) => setTimeout(resolve, 40))
     expect(calls).toHaveLength(callsAtStop)
+  })
+
+  it('calls onSuccess after a successful poll and not after a failed one', async () => {
+    const orca: OrcaState = { worktrees: [cliWorktree()], fail: 'runtime down' }
+    const successes: number[] = []
+    const stop = startPolling(deps(orca), 10, () => successes.push(successes.length))
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(successes).toEqual([])
+
+    orca.fail = undefined
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    await stop()
+    expect(successes.length).toBeGreaterThan(0)
   })
 })

@@ -8,6 +8,7 @@ const NOW = T0 + 2 * 86_400_000 + 3_600_000
 
 const wt = (id: string, overrides: Partial<WorktreeState> = {}): WorktreeState => ({
   id,
+  hostId: 'local',
   project: 'alpha',
   branch: id,
   path: `/w/${id}`,
@@ -25,6 +26,7 @@ function seeded(): CollectorState {
   const state = new CollectorState()
   state.setSnapshot('local', {
     takenAt: NOW,
+    observedAt: NOW,
     truncated: false,
     projects: [{ id: 'p1', name: 'alpha', repoIds: ['r1'], createdAt: T0 }],
     worktrees: [wt('zeta', { hasPR: true }), wt('feature-a', { createdAt: null }), wt('old', { isArchived: true })],

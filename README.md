@@ -118,6 +118,64 @@ Counters live in memory and reset when the collector restarts; `rate()` and `inc
 
 `/ingest` is unauthenticated and bound to localhost; any local process can post to it.
 
+## Leftover worktrees and disk use
+
+Every `diskIntervalSec` the collector scans the workspace root, compares it with Orca's workspace list and measures disk use; this runs only for the local runtime.
+
+Only workspaces on the local host (`hostId` `local`) are compared and measured; workspaces on remote hosts are ignored.
+
+The first sample runs after the first successful CLI poll, so a collector whose CLI poll keeps failing never samples.
+
+A missing workspace root is treated as "no workspaces yet" (the source stays up and no leftovers are reported); only an unreadable root marks the `filesystem` source down.
+
+### Settings
+
+```yaml
+workspacesDir: ~/orca/workspaces
+diskIntervalSec: 900
+```
+
+### Metrics
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `orca_workspace_disk_bytes` | runtime, project, worktree | Allocated disk bytes of the workspace directory |
+| `orca_orphaned_worktree_info` | runtime, kind, project, path | Leftover worktree; the value is always 1 |
+| `orca_orphaned_worktree_disk_bytes` | runtime, project, path | Allocated disk bytes of a leftover directory; absent for `missing_dir` and for a leftover that cannot be read |
+| `orca_orphaned_worktree_last_check_timestamp_seconds` | runtime | Unix time of the last comparison of the workspace root with Orca's workspace list |
+
+Scanner health is exposed through the existing `orca_collector_source_up`, `orca_collector_poll_errors_total`, `orca_collector_last_success_timestamp_seconds` and `orca_collector_poll_duration_seconds` with `source="filesystem"`.
+
+### Leftover kinds
+
+`untracked_dir` is a directory under the workspace root that Orca does not list; remove it with `git worktree remove` from its repo, or delete the directory.
+
+For `untracked_dir`, `project` is the directory name under the root, which may not be a registered project.
+
+`missing_dir` is an Orca workspace whose directory is gone; remove the workspace in Orca.
+
+While Orca's CLI snapshot is missing, older than two poll intervals, or truncated, leftover detection is skipped and the previous leftover list is kept; the last comparison time is exported so a stale list can be alerted on.
+
+A leftover directory that cannot be read stays in the list without a size, and a workspace that cannot be read has no size series.
+
+A known leftover beneath a project directory that becomes unreadable stays in the list without a size.
+
+A workspace removed in Orca after the collector's last poll can appear as `missing_dir` until the next sample.
+
+Sizes are allocated bytes, and pnpm hard links count in full for each workspace, so the sum over workspaces can exceed real disk use.
+
+### Disk queries (PromQL)
+
+| Question | PromQL |
+|---|---|
+| Leftover worktrees | `orca_orphaned_worktree_info` |
+| Disk used by leftovers | `sum(orca_orphaned_worktree_disk_bytes)` |
+| Largest workspaces | `topk(5, orca_workspace_disk_bytes)` |
+| Leftover list out of date | `time() - orca_orphaned_worktree_last_check_timestamp_seconds > 3600` |
+| Scanner failing | `orca_collector_source_up{source="filesystem"} == 0` |
+
+The "Leftover list out of date" threshold of 3600 seconds assumes the default `diskIntervalSec` of 900; otherwise use about 2 x `diskIntervalSec`.
+
 ## Running the collector as a service
 
 `scripts/install-service.sh` builds the collector and installs it as the systemd user service `orca-metrics.service`; re-running it rebuilds, rewrites the unit and restarts the service.

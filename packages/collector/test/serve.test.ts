@@ -1,16 +1,27 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createServer, type Server } from 'node:net'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentTracker } from '../src/agents/tracker.js'
 import type { Config } from '../src/config.js'
 import type { ExecFn } from '../src/orca/run-orca.js'
 import type { PollerDeps } from '../src/poller.js'
 import { startCollector } from '../src/serve.js'
 import { CollectorState } from '../src/state.js'
-import { envelope, projectListResult, worktreePsResult } from './fixtures.js'
+import { envelope, errorEnvelope, projectListResult, worktreePsResult } from './fixtures.js'
 
 function baseConfig(overrides: Partial<Config> = {}): Config {
-  return { host: '127.0.0.1', port: 0, pollIntervalSec: 30, orcaBin: 'orca', ...overrides }
+  return {
+    host: '127.0.0.1',
+    port: 0,
+    pollIntervalSec: 30,
+    orcaBin: 'orca',
+    workspacesDir: '/nonexistent/orca-metrics-test-workspaces',
+    diskIntervalSec: 900,
+    ...overrides
+  }
 }
 
 function baseDeps(exec: ExecFn): PollerDeps {
@@ -26,8 +37,13 @@ function baseDeps(exec: ExecFn): PollerDeps {
 }
 
 let blocker: Server | undefined
+let workspacesDir: string | undefined
 
 afterEach(async () => {
+  if (workspacesDir) {
+    rmSync(workspacesDir, { recursive: true, force: true })
+    workspacesDir = undefined
+  }
   if (blocker) {
     await new Promise<void>((resolve) => blocker?.close(() => resolve()))
     blocker = undefined
@@ -71,5 +87,33 @@ describe('startCollector', () => {
     const callsAtStop = calls.length
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(calls).toHaveLength(callsAtStop)
+  })
+
+  it('starts sampling after the first successful poll', async () => {
+    workspacesDir = mkdtempSync(join(tmpdir(), 'orca-metrics-serve-'))
+    const exec: ExecFn = async (_file, args) => {
+      if (args[0] === 'project') return { stdout: envelope(projectListResult()), stderr: '', exitCode: 0 }
+      return { stdout: envelope(worktreePsResult()), stderr: '', exitCode: 0 }
+    }
+    const deps = baseDeps(exec)
+
+    const { stop } = await startCollector({ config: baseConfig({ workspacesDir }), deps })
+    try {
+      await vi.waitFor(() => expect(deps.state.getFilesystemSample('local')).toBeDefined())
+    } finally {
+      await stop()
+    }
+  })
+
+  it('does not start sampling while no poll has succeeded', async () => {
+    workspacesDir = mkdtempSync(join(tmpdir(), 'orca-metrics-serve-'))
+    const exec: ExecFn = async () => ({ stdout: errorEnvelope('runtime_unavailable', 'down'), stderr: '', exitCode: 1 })
+    const deps = baseDeps(exec)
+
+    const { stop } = await startCollector({ config: baseConfig({ workspacesDir }), deps })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await stop()
+
+    expect(deps.state.getFilesystemSample('local')).toBeUndefined()
   })
 })

@@ -29,6 +29,7 @@ export function buildMetricFamilies(state: CollectorState, activity: ActivitySta
     snapshot.agents.map((agent) => ({ runtime, agent }))
   )
   const statuses = state.listSourceStatuses()
+  const filesystem = state.listFilesystemSamples()
 
   return [
     gauge(
@@ -170,6 +171,39 @@ export function buildMetricFamilies(state: CollectorState, activity: ActivitySta
       'orca_plugin_last_event_timestamp_seconds',
       'Unix time the collector last received a plugin event.',
       activity.plugin.lastEventAt === null ? [] : [{ labels: {}, value: activity.plugin.lastEventAt / MS_PER_SECOND }]
+    ),
+    gauge(
+      'orca_workspace_disk_bytes',
+      'Allocated disk bytes of the workspace directory; hard-linked files count once per workspace.',
+      filesystem.flatMap(({ runtime, sample }) =>
+        sample.workspaceSizes.map((s) => ({
+          labels: { runtime, project: s.project, worktree: s.worktreeId },
+          value: s.bytes
+        }))
+      )
+    ),
+    gauge(
+      'orca_orphaned_worktree_info',
+      'Leftover worktree: a directory Orca does not list (untracked_dir) or an Orca workspace whose directory is gone (missing_dir); the value is always 1.',
+      filesystem.flatMap(({ runtime, sample }) =>
+        sample.orphans.map((o) => ({ labels: { runtime, kind: o.kind, project: o.project, path: o.path }, value: 1 }))
+      )
+    ),
+    gauge(
+      'orca_orphaned_worktree_disk_bytes',
+      'Allocated disk bytes of a leftover worktree directory.',
+      filesystem.flatMap(({ runtime, sample }) =>
+        sample.orphans.flatMap((o) =>
+          o.bytes === null ? [] : [{ labels: { runtime, project: o.project, path: o.path }, value: o.bytes }]
+        )
+      )
+    ),
+    gauge(
+      'orca_orphaned_worktree_last_check_timestamp_seconds',
+      "Unix time of the last comparison of the workspace root with Orca's workspace list.",
+      filesystem.flatMap(({ runtime, sample }) =>
+        sample.orphansCheckedAt === null ? [] : [{ labels: { runtime }, value: sample.orphansCheckedAt / MS_PER_SECOND }]
+      )
     )
   ]
 }

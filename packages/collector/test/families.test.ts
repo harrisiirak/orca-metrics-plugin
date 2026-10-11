@@ -8,6 +8,7 @@ const T0 = 1_790_000_000_000
 
 const wt = (id: string, overrides: Partial<WorktreeState> = {}): WorktreeState => ({
   id,
+  hostId: 'local',
   project: 'alpha',
   branch: `br-${id}`,
   path: `/w/${id}`,
@@ -35,6 +36,7 @@ function stateWith(worktrees: WorktreeState[], truncated = false, agents: AgentP
   const state = new CollectorState()
   state.setSnapshot('local', {
     takenAt: T0,
+    observedAt: T0,
     truncated,
     projects: [{ id: 'repo:r1', name: 'alpha', repoIds: ['r1'], createdAt: T0 - 1000 }],
     worktrees,
@@ -181,12 +183,56 @@ describe('buildMetricFamilies', () => {
       'orca_workspace_last_output_timestamp_seconds',
       'orca_plugin_events_total',
       'orca_plugin_events_rejected_total',
-      'orca_plugin_last_event_timestamp_seconds'
+      'orca_plugin_last_event_timestamp_seconds',
+      'orca_workspace_disk_bytes',
+      'orca_orphaned_worktree_info',
+      'orca_orphaned_worktree_disk_bytes',
+      'orca_orphaned_worktree_last_check_timestamp_seconds'
     ])
     for (const family of families) {
       if (family.kind === 'histogram') throw new Error('unexpected histogram')
       const expected = family.name === 'orca_plugin_events_rejected_total' ? [{ labels: {}, value: 0 }] : []
       expect(family.samples).toEqual(expected)
     }
+  })
+
+  it('exports workspace disk bytes and leftover worktrees from the filesystem sample', () => {
+    const state = stateWith([wt('a')])
+    state.setFilesystemSample('local', {
+      takenAt: T0,
+      orphans: [
+        { kind: 'missing_dir', project: 'alpha', path: '/w/gone', bytes: null },
+        { kind: 'untracked_dir', project: 'meteo', path: '/w/meteo/plan', bytes: 4096 }
+      ],
+      workspaceSizes: [{ worktreeId: 'a', project: 'alpha', bytes: 8192 }],
+      orphansCheckedAt: T0 + 5_000
+    })
+
+    expect(samples(state, 'orca_workspace_disk_bytes')).toEqual([
+      { labels: { runtime: 'local', project: 'alpha', worktree: 'a' }, value: 8192 }
+    ])
+    expect(samples(state, 'orca_orphaned_worktree_info')).toEqual([
+      { labels: { runtime: 'local', kind: 'missing_dir', project: 'alpha', path: '/w/gone' }, value: 1 },
+      { labels: { runtime: 'local', kind: 'untracked_dir', project: 'meteo', path: '/w/meteo/plan' }, value: 1 }
+    ])
+    expect(samples(state, 'orca_orphaned_worktree_disk_bytes')).toEqual([
+      { labels: { runtime: 'local', project: 'meteo', path: '/w/meteo/plan' }, value: 4096 }
+    ])
+    expect(samples(state, 'orca_orphaned_worktree_last_check_timestamp_seconds')).toEqual([
+      { labels: { runtime: 'local' }, value: (T0 + 5_000) / 1000 }
+    ])
+  })
+
+  it('exports no leftover check time before leftover detection has run', () => {
+    const state = stateWith([wt('a')])
+    expect(samples(state, 'orca_orphaned_worktree_last_check_timestamp_seconds')).toEqual([])
+    state.setFilesystemSample('local', { takenAt: T0, orphans: [], workspaceSizes: [], orphansCheckedAt: null })
+    expect(samples(state, 'orca_orphaned_worktree_last_check_timestamp_seconds')).toEqual([])
+  })
+
+  it('exports no filesystem series before the first sample', () => {
+    const state = stateWith([wt('a')])
+    expect(samples(state, 'orca_workspace_disk_bytes')).toEqual([])
+    expect(samples(state, 'orca_orphaned_worktree_info')).toEqual([])
   })
 })

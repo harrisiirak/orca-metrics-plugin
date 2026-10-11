@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import type { Config } from './config.js'
+import { startSampling } from './filesystem/sampler.js'
 import { IngestStats } from './ingest.js'
 import { startPolling, type PollerDeps } from './poller.js'
 import { createMetricsServer } from './server.js'
@@ -36,12 +37,27 @@ export async function startCollector(opts: {
     })
   })
 
-  const stopPolling = startPolling(deps, config.pollIntervalSec * 1000)
+  let stopSampling: (() => Promise<void>) | undefined
+  // Why: the first sample needs a CLI snapshot to compare against, so it starts after the first successful poll.
+  const stopPolling = startPolling(deps, config.pollIntervalSec * 1000, () => {
+    stopSampling ??= startSampling(
+      {
+        state: deps.state,
+        runtime: deps.runtime,
+        workspacesDir: config.workspacesDir,
+        maxSnapshotAgeMs: config.pollIntervalSec * 2000,
+        now: deps.now,
+        log: deps.log
+      },
+      config.diskIntervalSec * 1000
+    )
+  })
 
   return {
     address,
     stop: async () => {
       await stopPolling()
+      await stopSampling?.()
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   }
