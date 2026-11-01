@@ -20,6 +20,7 @@ const wt = (
   branch: `br-${id}`,
   path: `/w/${id}`,
   isArchived: false,
+  isMain: false,
   workspaceStatus: 'in-progress',
   createdAt: T0,
   lastActivityAt: T0 + 60_000,
@@ -90,6 +91,7 @@ describe('buildMetricFamilies', () => {
           branch: 'br-a',
           status: 'in-progress',
           archived: 'false',
+          main: 'false',
         },
         value: 1,
       },
@@ -101,6 +103,7 @@ describe('buildMetricFamilies', () => {
           branch: 'br-b',
           status: '',
           archived: 'true',
+          main: 'false',
         },
         value: 1,
       },
@@ -138,11 +141,54 @@ describe('buildMetricFamilies', () => {
     const state = stateWith([wt('a'), wt('b'), wt('c', { isArchived: true })]);
     expect(samples(state, 'orca_workspaces')).toEqual([
       {
-        labels: { runtime: 'local', project: 'alpha', archived: 'false' },
+        labels: {
+          runtime: 'local',
+          project: 'alpha',
+          archived: 'false',
+          main: 'false',
+        },
         value: 2,
       },
       {
-        labels: { runtime: 'local', project: 'alpha', archived: 'true' },
+        labels: {
+          runtime: 'local',
+          project: 'alpha',
+          archived: 'true',
+          main: 'false',
+        },
+        value: 1,
+      },
+    ]);
+  });
+
+  it('labels a main checkout as main in workspace info and counts', () => {
+    const state = stateWith([wt('main', { isMain: true }), wt('a')]);
+    expect(
+      samples(state, 'orca_workspace_info').map((s) => [
+        s.labels.worktree,
+        s.labels.main,
+      ]),
+    ).toEqual([
+      ['main', 'true'],
+      ['a', 'false'],
+    ]);
+    expect(samples(state, 'orca_workspaces')).toEqual([
+      {
+        labels: {
+          runtime: 'local',
+          project: 'alpha',
+          archived: 'false',
+          main: 'true',
+        },
+        value: 1,
+      },
+      {
+        labels: {
+          runtime: 'local',
+          project: 'alpha',
+          archived: 'false',
+          main: 'false',
+        },
         value: 1,
       },
     ]);

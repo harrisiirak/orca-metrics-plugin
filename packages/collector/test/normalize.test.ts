@@ -38,6 +38,7 @@ describe('normalizeSnapshot', () => {
           branch: 'feature-a',
           path: '/work/alpha/feature-a',
           isArchived: false,
+          isMain: false,
           workspaceStatus: 'in-progress',
           createdAt: 1_790_000_000_000,
           lastActivityAt: 1_790_000_600_000,
@@ -70,14 +71,24 @@ describe('normalizeSnapshot', () => {
     expect(snap.worktrees.map((w) => w.hostId)).toEqual(['local', 'ssh-box']);
   });
 
-  it('excludes main worktrees', () => {
+  it('includes main worktrees and marks them as main', () => {
     const snap = normalizeSnapshot(
       projectListResult(),
-      worktreePsResult([cliWorktree({ isMainWorktree: true })]),
+      worktreePsResult([
+        cliWorktree({
+          worktreeId: 'r1::/projects/alpha',
+          path: '/projects/alpha',
+          isMainWorktree: true,
+        }),
+        cliWorktree(),
+      ]),
       NOW,
       POLL_START,
     );
-    expect(snap.worktrees).toEqual([]);
+    expect(snap.worktrees.map((w) => [w.id, w.isMain])).toEqual([
+      ['r1::/projects/alpha', true],
+      ['r1::/work/alpha/feature-a', false],
+    ]);
   });
 
   it('treats missing createdAt and lastActivityAt of 0 as unknown', () => {
@@ -242,11 +253,10 @@ describe('normalizeSnapshot', () => {
         project: 'alpha',
       },
     ]);
-    expect(snap.worktrees).toHaveLength(1);
-    expect(snap.worktrees[0]).toMatchObject({
-      liveTerminals: 2,
-      lastOutputAt: 1_790_000_700_000,
-    });
+    expect(snap.worktrees).toMatchObject([
+      { liveTerminals: 2, lastOutputAt: 1_790_000_700_000, isMain: false },
+      { id: 'r1::/main', lastOutputAt: null, isMain: true },
+    ]);
     expect(JSON.stringify(snap)).not.toContain('SECRET');
   });
 });

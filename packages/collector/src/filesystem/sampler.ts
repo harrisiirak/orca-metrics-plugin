@@ -36,6 +36,8 @@ export async function sampleOnce(deps: SamplerDeps): Promise<boolean> {
     const workspaces = (snapshot?.worktrees ?? []).filter(
       (w) => w.hostId === LOCAL_HOST_ID,
     );
+    // Leftovers are about Orca-created workspace directories; a main checkout is never one.
+    const created = workspaces.filter((w) => !w.isMain);
     const previous = state.getFilesystemSample(runtime);
     let orphans: FilesystemSample['orphans'];
     let orphansCheckedAt = previous?.orphansCheckedAt ?? null;
@@ -47,8 +49,8 @@ export async function sampleOnce(deps: SamplerDeps): Promise<boolean> {
     ) {
       const found = findOrphans({
         dirs: scan.dirs,
-        workspaces,
-        missingPaths: await missingPaths(workspaces.map((w) => w.path)),
+        workspaces: created,
+        missingPaths: await missingPaths(created.map((w) => w.path)),
         // The CLI calls run in parallel, so a workspace created during the poll can be absent from the list
         // yet older than takenAt; only a directory unchanged since the poll started is proven untracked.
         snapshotAt: snapshot.observedAt,
@@ -70,7 +72,7 @@ export async function sampleOnce(deps: SamplerDeps): Promise<boolean> {
       }
       // A leftover beneath an unreadable directory was not seen, which does not prove it was removed.
       const hidden = scan.unreadable.map((entry) => resolve(entry.path));
-      const tracked = new Set(workspaces.map((w) => resolve(w.path)));
+      const tracked = new Set(created.map((w) => resolve(w.path)));
       for (const orphan of previous?.orphans ?? []) {
         if (
           orphan.kind !== 'untracked_dir' ||

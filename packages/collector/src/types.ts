@@ -5,7 +5,7 @@ export type ProjectState = {
   createdAt: number | null;
 };
 
-/** A workspace: a non-main Orca worktree. Timestamps are epoch milliseconds. */
+/** A workspace: an Orca worktree, the project's main checkout included. Timestamps are epoch milliseconds. */
 export type WorktreeState = {
   id: string;
   /** Orca host the workspace lives on; 'local' for this machine. */
@@ -14,6 +14,8 @@ export type WorktreeState = {
   branch: string;
   path: string;
   isArchived: boolean;
+  /** True for the project's main checkout rather than an Orca-created worktree. */
+  isMain: boolean;
   workspaceStatus: string | null;
   createdAt: number | null;
   lastActivityAt: number | null;

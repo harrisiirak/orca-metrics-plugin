@@ -49,13 +49,14 @@ export function buildMetricFamilies(
   return [
     gauge(
       'orca_workspace_info',
-      'Workspace (non-main worktree) known to Orca; the value is always 1.',
+      'Workspace known to Orca, main checkouts included (main="true"); the value is always 1.',
       worktrees.map(({ runtime, worktree: w }) => ({
         labels: {
           ...worktreeLabels(runtime, w),
           branch: w.branch,
           status: w.workspaceStatus ?? '',
           archived: String(w.isArchived),
+          main: String(w.isMain),
         },
         value: 1,
       })),
@@ -98,11 +99,12 @@ export function buildMetricFamilies(
     ),
     gauge(
       'orca_workspaces',
-      'Workspaces per project, split by archived state.',
+      'Workspaces per project, split by archived state and main checkout.',
       countBy(worktrees, ({ runtime, worktree: w }) => ({
         runtime,
         project: w.project,
         archived: String(w.isArchived),
+        main: String(w.isMain),
       })),
     ),
     gauge(

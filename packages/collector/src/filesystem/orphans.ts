@@ -4,7 +4,7 @@ import type { Orphan, WorkspaceDir } from '../types.js';
 export type OrphanInput = {
   /** Directories found under the workspace root. */
   dirs: WorkspaceDir[];
-  /** Orca's workspaces (non-main worktrees) from a snapshot fresh enough to compare against. */
+  /** Orca-created workspaces (main checkouts excluded) from a snapshot fresh enough to compare against. */
   workspaces: { path: string; project: string }[];
   /** Resolved workspace paths proven missing on disk. */
   missingPaths: ReadonlySet<string>;

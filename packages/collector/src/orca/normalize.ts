@@ -39,22 +39,21 @@ export function normalizeSnapshot(
     repo?: string | undefined;
   }): string => projectNameByRepoId.get(row.repoId) ?? row.repo ?? row.repoId;
 
-  const worktrees: WorktreeState[] = ps.worktrees
-    .filter((row) => !row.isMainWorktree)
-    .map((row) => ({
-      id: row.worktreeId,
-      hostId: row.hostId,
-      project: projectOf(row),
-      branch: shortBranch(row.branch ?? ''),
-      path: row.path,
-      isArchived: row.isArchived,
-      workspaceStatus: row.workspaceStatus ?? null,
-      createdAt: positiveOrNull(row.createdAt),
-      lastActivityAt: positiveOrNull(row.lastActivityAt),
-      hasPR: row.linkedPR != null,
-      liveTerminals: row.liveTerminalCount,
-      lastOutputAt: positiveOrNull(row.lastOutputAt),
-    }));
+  const worktrees: WorktreeState[] = ps.worktrees.map((row) => ({
+    id: row.worktreeId,
+    hostId: row.hostId,
+    project: projectOf(row),
+    branch: shortBranch(row.branch ?? ''),
+    path: row.path,
+    isArchived: row.isArchived,
+    isMain: row.isMainWorktree,
+    workspaceStatus: row.workspaceStatus ?? null,
+    createdAt: positiveOrNull(row.createdAt),
+    lastActivityAt: positiveOrNull(row.lastActivityAt),
+    hasPR: row.linkedPR != null,
+    liveTerminals: row.liveTerminalCount,
+    lastOutputAt: positiveOrNull(row.lastOutputAt),
+  }));
 
   const agents: AgentPane[] = ps.worktrees.flatMap((row) =>
     row.agents.flatMap((raw) => {

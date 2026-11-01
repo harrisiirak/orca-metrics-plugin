@@ -16,6 +16,7 @@ const wt = (
   branch: id,
   path: `/w/${id}`,
   isArchived: false,
+  isMain: false,
   workspaceStatus: 'in-progress',
   createdAt: T0,
   lastActivityAt: NOW - 300_000,

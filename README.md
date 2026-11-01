@@ -32,15 +32,15 @@ orcaBin: orca-ide
 
 ### Metrics
 
-A *workspace* is a non-main worktree; the project's own checkout is not counted.
+A *workspace* is any Orca worktree, the project's main checkout included; `main="true"` marks the checkout.
 
 | Metric | Labels |
 |---|---|
-| `orca_workspace_info` (=1) | runtime, project, worktree, branch, status, archived |
+| `orca_workspace_info` (=1) | runtime, project, worktree, branch, status, archived, main |
 | `orca_workspace_created_timestamp_seconds` | runtime, project, worktree |
 | `orca_workspace_last_activity_timestamp_seconds` | runtime, project, worktree |
 | `orca_workspace_pr_linked` (0/1) | runtime, project, worktree |
-| `orca_workspaces` (count) | runtime, project, archived |
+| `orca_workspaces` (count) | runtime, project, archived, main |
 | `orca_project_info` (=1), `orca_project_created_timestamp_seconds` | runtime, project, project_id |
 | `orca_collector_source_up`, `orca_collector_poll_errors_total`, `orca_collector_last_success_timestamp_seconds`, `orca_collector_poll_duration_seconds` | runtime, source |
 | `orca_collector_snapshot_truncated` (0/1) | runtime |
@@ -124,6 +124,8 @@ Counters live in memory and reset when the collector restarts; `rate()` and `inc
 Every `diskIntervalSec` the collector scans the workspace root, compares it with Orca's workspace list and measures disk use; this runs only for the local runtime.
 
 Only workspaces on the local host (`hostId` `local`) are compared and measured; workspaces on remote hosts are ignored.
+
+Main checkouts are measured but never reported as leftovers, even when their directory is missing.
 
 The first sample runs after the first successful CLI poll, so a collector whose CLI poll keeps failing never samples.
 

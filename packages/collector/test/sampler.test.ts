@@ -44,6 +44,7 @@ const wt = (
   branch: id,
   path,
   isArchived: false,
+  isMain: false,
   workspaceStatus: null,
   createdAt: null,
   lastActivityAt: null,
@@ -118,6 +119,46 @@ describe('sampleOnce', () => {
     expect(state.listSourceStatuses()).toMatchObject([
       { source: FILESYSTEM_SOURCE, up: true },
     ]);
+  });
+
+  it('measures a main checkout outside the workspace root without reporting it as a leftover', async () => {
+    const main = join(root, '..', `${root.split('/').pop()}-main-checkout`);
+    mkdirSync(main, { recursive: true });
+    writeFileSync(join(main, 'file.txt'), 'x'.repeat(10_000));
+    const state = new CollectorState();
+    setSnapshot(state, [{ ...wt('r1::main', main), isMain: true }]);
+
+    try {
+      expect(await sampleOnce(deps(state))).toBe(true);
+
+      const sample = state.getFilesystemSample('local');
+      expect(sample?.orphans).toEqual([]);
+      expect(sample?.workspaceSizes).toEqual([
+        {
+          worktreeId: 'r1::main',
+          project: 'alpha',
+          bytes: expect.any(Number) as number,
+        },
+      ]);
+    } finally {
+      rmSync(main, { recursive: true, force: true });
+    }
+  });
+
+  it('does not report a missing main checkout as a leftover', async () => {
+    const state = new CollectorState();
+    setSnapshot(state, [
+      {
+        ...wt('r1::gone', join(root, '..', 'no-such-main-checkout')),
+        isMain: true,
+      },
+    ]);
+
+    expect(await sampleOnce(deps(state))).toBe(true);
+
+    const sample = state.getFilesystemSample('local');
+    expect(sample?.orphans).toEqual([]);
+    expect(sample?.workspaceSizes).toEqual([]);
   });
 
   it('ignores workspaces on remote hosts', async () => {
