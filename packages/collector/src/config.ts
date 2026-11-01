@@ -71,7 +71,8 @@ export function loadConfig(path: string): Config {
     host: file.host ?? '127.0.0.1',
     port: file.port ?? 9464,
     pollIntervalSec: file.pollIntervalSec ?? 30,
-    orcaBin: file.orcaBin ?? 'orca',
+    // The Debian package installs `orca-ide`; a bare `orca` can resolve to the GNOME screen reader.
+    orcaBin: file.orcaBin ?? 'orca-ide',
     workspacesDir: expandHome(file.workspacesDir ?? DEFAULT_WORKSPACES_DIR),
     diskIntervalSec: file.diskIntervalSec ?? 900,
   };

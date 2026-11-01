@@ -4,9 +4,10 @@ Metrics for [Orca](https://github.com/stablyai/orca) projects and workspaces.
 
 ## Collector (stateless exporter)
 
-The collector polls the public `orca` CLI (`project list`, `worktree ps`) in the background and
+The collector polls the public Orca CLI (`project list`, `worktree ps`) in the background and
 serves the current state as Prometheus metrics. There is no database; your metrics backend keeps
-the history. It needs Orca running locally and `orca` on `PATH`.
+the history. It needs Orca running locally and `orca-ide`, the command the Debian package installs, on `PATH`.
+A bare `orca` can resolve to the GNOME screen reader; set `orcaBin` to use another command.
 
 ```bash
 pnpm install
@@ -26,7 +27,7 @@ optional:
 host: 127.0.0.1
 port: 9464
 pollIntervalSec: 30
-orcaBin: orca
+orcaBin: orca-ide
 ```
 
 ### Metrics
@@ -180,9 +181,9 @@ The "Leftover list out of date" threshold of 3600 seconds assumes the default `d
 
 `scripts/install-service.sh` builds the collector and installs it as the systemd user service `orca-metrics.service`; re-running it rebuilds, rewrites the unit and restarts the service.
 
-The unit runs as the current user, because the `orca` CLI talks to that user's Orca runtime; it starts at boot only when lingering is on (`loginctl enable-linger`).
+The unit runs as the current user, because the Orca CLI talks to that user's Orca runtime; it starts at boot only when lingering is on (`loginctl enable-linger`).
 
-`NODE_BIN` and `ORCA_BIN` override the `node` and `orca` found on `PATH`; with nvm, `NODE_BIN=~/.nvm/current/bin/node` keeps the unit working across Node upgrades.
+`NODE_BIN` and `ORCA_BIN` override the `node` and `orca-ide` found on `PATH`; with nvm, `NODE_BIN=~/.nvm/current/bin/node` keeps the unit working across Node upgrades.
 
 Logs: `journalctl --user -u orca-metrics`.
 

@@ -16,7 +16,7 @@ describe('loadConfig', () => {
       host: '127.0.0.1',
       port: 9464,
       pollIntervalSec: 30,
-      orcaBin: 'orca',
+      orcaBin: 'orca-ide',
       workspacesDir: join(homedir(), 'orca', 'workspaces'),
       diskIntervalSec: 900,
     });
