@@ -93,16 +93,19 @@ describe('metrics server', () => {
     expect(res.status).toBe(400);
   });
 
-  it('answers 413 for an oversized ingest body', async () => {
+  it('answers 413 for an oversized ingest body and counts it as too large', async () => {
     const res = await fetch(`${base}/ingest`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: 'x'.repeat(INGEST_MAX_BYTES + 1),
     });
     expect(res.status).toBe(413);
+    expect(await (await fetch(`${base}/metrics`)).text()).toContain(
+      'orca_plugin_requests_rejected_total{reason="too_large"} 1',
+    );
   });
 
-  it('rejects /ingest with an Origin header (403)', async () => {
+  it('rejects /ingest with an Origin header (403) and counts it', async () => {
     const res = await fetch(`${base}/ingest`, {
       method: 'POST',
       headers: {
@@ -115,9 +118,12 @@ describe('metrics server', () => {
     expect(await res.json()).toEqual({
       error: 'cross-origin requests are not accepted',
     });
+    expect(await (await fetch(`${base}/metrics`)).text()).toContain(
+      'orca_plugin_requests_rejected_total{reason="origin"} 1',
+    );
   });
 
-  it('rejects /ingest without application/json (415)', async () => {
+  it('rejects /ingest without application/json (415) and counts it', async () => {
     const res = await fetch(`${base}/ingest`, {
       method: 'POST',
       headers: { 'content-type': 'text/plain' },
@@ -127,5 +133,8 @@ describe('metrics server', () => {
     expect(await res.json()).toEqual({
       error: 'content-type must be application/json',
     });
+    expect(await (await fetch(`${base}/metrics`)).text()).toContain(
+      'orca_plugin_requests_rejected_total{reason="content_type"} 1',
+    );
   });
 });

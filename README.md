@@ -100,6 +100,7 @@ While the collector is down, the plugin buffers up to 500 events in its storage 
 | `orca_workspace_last_output_timestamp_seconds` | gauge | runtime, project, worktree |
 | `orca_plugin_events_total` | counter | event |
 | `orca_plugin_events_rejected_total` | counter | - |
+| `orca_plugin_requests_rejected_total` | counter | reason (`origin`, `content_type`, `too_large`, `malformed`, `too_many_events`) |
 | `orca_plugin_last_event_timestamp_seconds` | gauge | - |
 
 `agent_type` is `unknown` until a poll supplies it, and `subagent` is `true` for panes with a parent pane.
@@ -116,6 +117,7 @@ Counters live in memory and reset when the collector restarts; `rate()` and `inc
 | Time agents waited on you, per day | `sum(increase(orca_agent_state_seconds_total{state=~"blocked\|waiting"}[1d]))` |
 | Agents working right now | `sum by (agent_type) (orca_agent_panes{state="working"})` |
 | Plugin delivering (while agents are active) | `time() - orca_plugin_last_event_timestamp_seconds < 3600` |
+| Refused plugin requests | `sum by (reason) (increase(orca_plugin_requests_rejected_total[1h]))` |
 
 `/ingest` is unauthenticated and bound to localhost; any local process can post to it.
 

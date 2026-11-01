@@ -54,9 +54,14 @@ type PluginEvent = z.infer<typeof pluginEventSchema>;
 
 const envelopeSchema = z.object({ events: z.array(z.unknown()) });
 
+/** Why a whole /ingest request was refused before any of its events were read. */
+export type RequestRejectReason =
+  'origin' | 'content_type' | 'too_large' | 'malformed' | 'too_many_events';
+
 export type PluginStats = {
   eventsTotal: { event: string; count: number }[];
   rejectedTotal: number;
+  requestsRejected: { reason: RequestRejectReason; count: number }[];
   lastEventAt: number | null;
 };
 
@@ -64,6 +69,7 @@ export type PluginStats = {
 export class IngestStats {
   private readonly eventCounts = new Map<string, number>();
   private rejected = 0;
+  private readonly requestRejects = new Map<RequestRejectReason, number>();
   private lastEventAt: number | null = null;
 
   recordAccepted(event: string, at: number): void {
@@ -75,12 +81,19 @@ export class IngestStats {
     this.rejected += count;
   }
 
+  recordRequestRejected(reason: RequestRejectReason): void {
+    this.requestRejects.set(reason, (this.requestRejects.get(reason) ?? 0) + 1);
+  }
+
   snapshot(): PluginStats {
     return {
       eventsTotal: [...this.eventCounts]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([event, count]) => ({ event, count })),
       rejectedTotal: this.rejected,
+      requestsRejected: [...this.requestRejects]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([reason, count]) => ({ reason, count })),
       lastEventAt: this.lastEventAt,
     };
   }
@@ -102,12 +115,16 @@ export function ingestBody(raw: string, deps: IngestDeps): IngestResult {
   try {
     parsed = JSON.parse(raw);
   } catch {
+    deps.stats.recordRequestRejected('malformed');
     return { status: 400, body: { error: 'body is not JSON' } };
   }
   const envelope = envelopeSchema.safeParse(parsed);
-  if (!envelope.success)
+  if (!envelope.success) {
+    deps.stats.recordRequestRejected('malformed');
     return { status: 400, body: { error: 'expected {"events": [...]}' } };
+  }
   if (envelope.data.events.length > INGEST_MAX_EVENTS) {
+    deps.stats.recordRequestRejected('too_many_events');
     return {
       status: 413,
       body: { error: `at most ${INGEST_MAX_EVENTS} events per request` },

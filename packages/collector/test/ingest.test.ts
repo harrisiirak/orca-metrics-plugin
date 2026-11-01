@@ -52,6 +52,7 @@ describe('ingestBody', () => {
     expect(deps.stats.snapshot()).toEqual({
       eventsTotal: [{ event: 'agent.status.changed', count: 1 }],
       rejectedTotal: 0,
+      requestsRejected: [],
       lastEventAt: T0,
     });
   });
@@ -134,9 +135,13 @@ describe('ingestBody', () => {
     ]);
   });
 
-  it('answers 400 for bodies that are not JSON or lack an events array', () => {
-    expect(ingestBody('not json', setup()).status).toBe(400);
-    expect(ingestBody(JSON.stringify({ nope: [] }), setup()).status).toBe(400);
+  it('answers 400 and counts a malformed request for bodies that are not JSON or lack an events array', () => {
+    const deps = setup();
+    expect(ingestBody('not json', deps).status).toBe(400);
+    expect(ingestBody(JSON.stringify({ nope: [] }), deps).status).toBe(400);
+    expect(deps.stats.snapshot().requestsRejected).toEqual([
+      { reason: 'malformed', count: 2 },
+    ]);
   });
 
   it('rejects events dated in the future', () => {
@@ -153,6 +158,10 @@ describe('ingestBody', () => {
     const events = Array.from({ length: INGEST_MAX_EVENTS + 1 }, () =>
       agentEvent(),
     );
-    expect(ingestBody(body(events), setup()).status).toBe(413);
+    const deps = setup();
+    expect(ingestBody(body(events), deps).status).toBe(413);
+    expect(deps.stats.snapshot().requestsRejected).toEqual([
+      { reason: 'too_many_events', count: 1 },
+    ]);
   });
 });

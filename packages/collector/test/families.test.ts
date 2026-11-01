@@ -297,6 +297,7 @@ describe('buildMetricFamilies', () => {
       plugin: {
         eventsTotal: [{ event: 'agent.status.changed', count: 3 }],
         rejectedTotal: 1,
+        requestsRejected: [{ reason: 'origin', count: 4 }],
         lastEventAt: T0,
       },
     };
@@ -332,6 +333,9 @@ describe('buildMetricFamilies', () => {
     expect(
       samples(state, 'orca_plugin_events_rejected_total', activity),
     ).toEqual([{ labels: {}, value: 1 }]);
+    expect(
+      samples(state, 'orca_plugin_requests_rejected_total', activity),
+    ).toEqual([{ labels: { reason: 'origin' }, value: 4 }]);
     expect(
       samples(state, 'orca_plugin_last_event_timestamp_seconds', activity),
     ).toEqual([{ labels: {}, value: T0 / 1000 }]);
@@ -383,6 +387,7 @@ describe('buildMetricFamilies', () => {
       'orca_workspace_last_output_timestamp_seconds',
       'orca_plugin_events_total',
       'orca_plugin_events_rejected_total',
+      'orca_plugin_requests_rejected_total',
       'orca_plugin_last_event_timestamp_seconds',
       'orca_workspace_disk_bytes',
       'orca_orphaned_worktree_info',

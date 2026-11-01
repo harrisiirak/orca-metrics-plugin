@@ -71,6 +71,7 @@ function handleIngest(
   // /ingest is meant for the Orca plugin host, never a browser; check before reading the
   // body so a hostile cross-origin request or wrong content-type is rejected without parsing it.
   if (req.headers.origin !== undefined) {
+    deps.plugin.recordRequestRejected('origin');
     req.resume();
     sendJson(res, 403, { error: 'cross-origin requests are not accepted' });
     return;
@@ -80,6 +81,7 @@ function handleIngest(
     ?.trim()
     .toLowerCase();
   if (contentType !== 'application/json') {
+    deps.plugin.recordRequestRejected('content_type');
     req.resume();
     sendJson(res, 415, { error: 'content-type must be application/json' });
     return;
@@ -94,6 +96,7 @@ function handleIngest(
   });
   req.on('end', () => {
     if (tooLarge) {
+      deps.plugin.recordRequestRejected('too_large');
       sendJson(res, 413, { error: `body exceeds ${INGEST_MAX_BYTES} bytes` });
       return;
     }

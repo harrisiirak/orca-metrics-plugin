@@ -24,7 +24,12 @@ export type ActivityStats = { agents: AgentStats; plugin: PluginStats };
 
 export const EMPTY_ACTIVITY: ActivityStats = {
   agents: { seconds: [], transitions: [] },
-  plugin: { eventsTotal: [], rejectedTotal: 0, lastEventAt: null },
+  plugin: {
+    eventsTotal: [],
+    rejectedTotal: 0,
+    requestsRejected: [],
+    lastEventAt: null,
+  },
 };
 
 export function buildMetricFamilies(
@@ -242,6 +247,14 @@ export function buildMetricFamilies(
       'orca_plugin_events_rejected_total',
       'Plugin events rejected as invalid since the collector started.',
       [{ labels: {}, value: activity.plugin.rejectedTotal }],
+    ),
+    counter(
+      'orca_plugin_requests_rejected_total',
+      'Whole /ingest requests refused since the collector started, by reason.',
+      activity.plugin.requestsRejected.map((r) => ({
+        labels: { reason: r.reason },
+        value: r.count,
+      })),
     ),
     gauge(
       'orca_plugin_last_event_timestamp_seconds',
