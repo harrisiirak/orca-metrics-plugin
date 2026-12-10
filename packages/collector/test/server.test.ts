@@ -62,7 +62,7 @@ describe('metrics server', () => {
       name: 'agent.status.changed',
       receivedAt: T,
       payload: {
-        worktreeId: 'r1::/w/a',
+        workspaceId: 'r1::/w/a',
         paneKey: 'p1',
         state: 'working',
         receivedAt: T,

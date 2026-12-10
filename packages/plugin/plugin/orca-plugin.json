@@ -1,23 +1,34 @@
 {
-  "manifestVersion": 1,
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
   "id": "orca-metrics",
   "publisher": "harri",
   "name": "Orca Metrics",
-  "version": "0.2.0",
-  "description": "Forwards agent and worktree events to the local orca-metrics collector.",
-  "engines": { "orca": ">=1.4.0" },
-  "pluginApi": 1,
+  "version": "0.3.0",
+  "description": "Forwards agent and workspace events to the local orca-metrics collector.",
+  "engines": { "orca": ">=1.4.246" },
   "main": "main.mjs",
   "contributes": {
     "events": [
       { "on": "agent.status.changed" },
-      { "on": "worktree.created" },
-      { "on": "worktree.removed" }
+      { "on": "workspace.created" },
+      { "on": "workspace.removed" }
+    ],
+    "settings": [
+      {
+        "key": "collectorUrl",
+        "title": "Collector URL",
+        "description": "Where the plugin posts events: the collector's /ingest endpoint.",
+        "type": "string",
+        "default": "http://127.0.0.1:9464/ingest"
+      }
     ]
   },
   "capabilities": [
-    { "kind": "storage" },
-    { "kind": "events:subscribe" },
+    { "kind": "storage:own" },
+    { "kind": "workspace:read" },
+    { "kind": "agent:read" },
     { "kind": "settings:own" }
   ]
 }

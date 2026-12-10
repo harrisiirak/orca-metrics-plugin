@@ -1,4 +1,5 @@
-export const BUFFER_KEY = 'buffer';
+// Not 'buffer': plugin 0.2 kept whole payloads there, and they are never sent.
+export const BUFFER_KEY = 'events';
 // Orca caps one plugin storage value at 256 KiB; 500 events stays well under it.
 export const MAX_BUFFERED = 500;
 export const DEFAULT_COLLECTOR_URL = 'http://127.0.0.1:9464/ingest';
@@ -7,7 +8,7 @@ export const SEND_TIMEOUT_MS = 2000;
 
 /**
  * Batches plugin events and POSTs them to the collector, buffering in plugin storage while it is down.
- * @param {{ host: { call(method: string, params?: object): Promise<any> }, log(message: string): void }} orca
+ * @param {{ storage: { get(key: string): Promise<unknown>, set(key: string, value: unknown): Promise<void> }, settings: { get(key?: string): Promise<unknown> }, log(message: string): void }} orca
  * @param {{ fetch?: typeof fetch, now?: () => number, setTimer?: (fn: () => void, ms: number) => unknown }} [env]
  */
 export function createForwarder(orca, env = {}) {
@@ -51,7 +52,7 @@ export function createForwarder(orca, env = {}) {
         // Only clear storage if we successfully read it and it was non-empty
         if (stored !== null && stored.length > 0) {
           try {
-            await orca.host.call('storage.set', { key: BUFFER_KEY, value: [] });
+            await orca.storage.set(BUFFER_KEY, []);
           } catch {
             orca.log('plugin storage clear failed; events will be redelivered');
           }
@@ -65,10 +66,7 @@ export function createForwarder(orca, env = {}) {
         } else {
           // We read storage successfully; try to persist the combined backlog
           try {
-            await orca.host.call('storage.set', {
-              key: BUFFER_KEY,
-              value: events,
-            });
+            await orca.storage.set(BUFFER_KEY, events);
           } catch {
             // Storage write failed; keep pending in memory instead
             queue = [...pending, ...queue].slice(-MAX_BUFFERED);
@@ -96,8 +94,8 @@ export function createForwarder(orca, env = {}) {
 
   async function readBuffer() {
     try {
-      const result = await orca.host.call('storage.get', { key: BUFFER_KEY });
-      return Array.isArray(result?.value) ? result.value : [];
+      const value = await orca.storage.get(BUFFER_KEY);
+      return Array.isArray(value) ? value : [];
     } catch {
       return null;
     }
@@ -105,8 +103,7 @@ export function createForwarder(orca, env = {}) {
 
   async function collectorUrl() {
     try {
-      const result = await orca.host.call('settings.get');
-      const url = result?.settings?.collectorUrl;
+      const url = await orca.settings.get('collectorUrl');
       return typeof url === 'string' && url.length > 0
         ? url
         : DEFAULT_COLLECTOR_URL;

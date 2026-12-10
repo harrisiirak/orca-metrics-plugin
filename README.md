@@ -71,21 +71,25 @@ accepted cost of the stateless design.
 
 The collector tracks how long each agent pane spends in each state (`working`, `blocked`, `waiting`, `done`).
 
-The poll of `orca worktree ps` alone gives poll-interval precision; the Orca plugin in `packages/plugin` forwards `agent.status.changed`, `worktree.created` and `worktree.removed` events to `POST /ingest`, so state changes between polls are timed exactly.
+The poll of `orca worktree ps` alone gives poll-interval precision; the Orca plugin in `packages/plugin` forwards `agent.status.changed`, `workspace.created` and `workspace.removed` events to `POST /ingest`, so state changes between polls are timed exactly.
 
-Prompts, task titles and agent messages are never read or exported.
+Prompts, task titles and agent messages are never read or exported; the plugin forwards only workspace ids, paths, branches, pane keys, agent states and event times.
 
 ### Installing the plugin
 
-Verified on Orca 1.4.221. The plugin system must be on (Settings › Plugins).
+The plugin needs Orca 1.4.246 or newer and was verified on Orca 1.4.302. The plugin system must be on (Settings › Plugins).
 
 1. Start the collector: `node packages/collector/dist/cli.js serve`.
 2. In Orca, open Settings › Plugins and add the folder `packages/plugin/plugin` (absolute path) as a local plugin. Adding the folder opens no dialog; the plugin row shows that it needs review.
-3. Click **Review & enable** on the Orca Metrics row, check that it asks for exactly storage, events and its own settings, then click **Enable plugin**.
+3. Click **Review & enable** on the Orca Metrics row, check that it asks for exactly its own storage, reading workspaces, reading agent status and its own settings, then click **Enable plugin**.
+
+`orca-ide plugin validate packages/plugin/plugin` checks the folder the way Orca loads it.
+
+When the files in the plugin folder change, Orca stops the plugin until **Review & enable** is clicked again; update the collector first, since it must accept what the new plugin sends.
 
 On a headless `orca serve` host, the plugin must be registered in the server's profile, since agent events come from the runtime; the desktop client paired to that server edits the server's settings.
 
-The plugin sends events to `http://127.0.0.1:9464/ingest`; the plugin setting `collectorUrl` overrides it.
+The plugin sends events to `http://127.0.0.1:9464/ingest`; the plugin's **Collector URL** setting in Settings › Plugins overrides it.
 
 While the collector is down, the plugin buffers up to 500 events in its storage and delivers them with the next event after the collector is back; there is no retry timer, so buffered events wait for the next agent state change.
 

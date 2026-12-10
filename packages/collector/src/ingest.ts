@@ -6,15 +6,16 @@ export const INGEST_MAX_EVENTS = 1000;
 // Allows for clock drift between the agent host and the collector, not for stale replays.
 export const INGEST_MAX_CLOCK_SKEW_MS = 5_000;
 
-const worktreeId = z.string().min(1).max(2048);
+const workspaceId = z.string().min(1).max(2048);
 const path = z
   .string()
   .min(1)
   .max(32 * 1024);
+const branch = z.string().max(1024);
 
-// Copies of Orca's public plugin payload contracts (src/shared/plugins/plugin-events.ts, pluginApi 1).
+// Subsets of Orca's public plugin payload contracts (src/shared/plugins/events/plugin-events.ts).
 const agentStatusChangedPayload = z.object({
-  worktreeId: worktreeId.nullable(),
+  workspaceId: workspaceId.nullable(),
   paneKey: z.string().min(1).max(2048),
   state: z.string().min(1).max(256),
   receivedAt: z.number().positive(),
@@ -26,12 +27,6 @@ const agentStatusChangedPayload = z.object({
     })
     .optional(),
 });
-const worktreeCreatedPayload = z.object({
-  worktreeId,
-  path,
-  branch: z.string().max(1024),
-});
-const worktreeRemovedPayload = z.object({ worktreeId, path });
 
 const pluginEventSchema = z.discriminatedUnion('name', [
   z.object({
@@ -40,14 +35,14 @@ const pluginEventSchema = z.discriminatedUnion('name', [
     payload: agentStatusChangedPayload,
   }),
   z.object({
-    name: z.literal('worktree.created'),
+    name: z.literal('workspace.created'),
     receivedAt: z.number(),
-    payload: worktreeCreatedPayload,
+    payload: z.object({ workspaceId, path, branch }),
   }),
   z.object({
-    name: z.literal('worktree.removed'),
+    name: z.literal('workspace.removed'),
     receivedAt: z.number(),
-    payload: worktreeRemovedPayload,
+    payload: z.object({ workspaceId, path }),
   }),
 ]);
 type PluginEvent = z.infer<typeof pluginEventSchema>;
@@ -160,7 +155,7 @@ function isFutureDated(event: PluginEvent, deps: IngestDeps): boolean {
 }
 
 function apply(event: PluginEvent, deps: IngestDeps): void {
-  // The snapshot is the source of truth for worktrees; those events only feed counters.
+  // The snapshot is the source of truth for workspaces; those events only feed counters.
   if (event.name !== 'agent.status.changed') return;
   const { payload } = event;
   // payload.state is the combined state (working while any child works), the same meaning as
@@ -172,6 +167,6 @@ function apply(event: PluginEvent, deps: IngestDeps): void {
     state: normalizeAgentState(payload.state),
     at: payload.receivedAt,
     source: 'plugin',
-    worktreeId: payload.worktreeId,
+    worktreeId: payload.workspaceId,
   });
 }

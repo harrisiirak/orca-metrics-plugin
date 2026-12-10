@@ -22,7 +22,7 @@ const agentEvent = (payload: Record<string, unknown> = {}) => ({
   name: 'agent.status.changed',
   receivedAt: T0,
   payload: {
-    worktreeId: 'r1::/w/a',
+    workspaceId: 'r1::/w/a',
     paneKey: 'p1',
     state: 'working',
     receivedAt: T0,
@@ -81,19 +81,36 @@ describe('ingestBody', () => {
     ]);
   });
 
-  it('counts worktree events without touching the tracker', () => {
+  it('rejects an agent event without a workspaceId', () => {
+    const deps = setup();
+    const result = ingestBody(
+      body([agentEvent({ workspaceId: undefined })]),
+      deps,
+    );
+    expect(result).toEqual({ status: 200, body: { accepted: 0, rejected: 1 } });
+  });
+
+  it('counts an agent event with a null workspaceId under the unknown worktree', () => {
+    const deps = setup();
+    ingestBody(body([agentEvent({ workspaceId: null })]), deps);
+    expect(deps.agents.stats(T0 + 1_000).seconds).toEqual([
+      expect.objectContaining({ worktree: 'unknown', state: 'working' }),
+    ]);
+  });
+
+  it('counts workspace events without touching the tracker', () => {
     const deps = setup();
     const result = ingestBody(
       body([
         {
-          name: 'worktree.created',
+          name: 'workspace.created',
           receivedAt: T0,
-          payload: { worktreeId: 'w', path: '/w', branch: 'b' },
+          payload: { workspaceId: 'w', path: '/w', branch: 'b' },
         },
         {
-          name: 'worktree.removed',
+          name: 'workspace.removed',
           receivedAt: T0,
-          payload: { worktreeId: 'w', path: '/w' },
+          payload: { workspaceId: 'w', path: '/w' },
         },
       ]),
       deps,
@@ -101,8 +118,8 @@ describe('ingestBody', () => {
     expect(result).toEqual({ status: 200, body: { accepted: 2, rejected: 0 } });
     expect(deps.agents.stats(T0).seconds).toEqual([]);
     expect(deps.stats.snapshot().eventsTotal).toEqual([
-      { event: 'worktree.created', count: 1 },
-      { event: 'worktree.removed', count: 1 },
+      { event: 'workspace.created', count: 1 },
+      { event: 'workspace.removed', count: 1 },
     ]);
   });
 
