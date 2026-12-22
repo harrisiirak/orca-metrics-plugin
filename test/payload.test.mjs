@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forwardedPayload } from '../plugin/lib/payload.mjs';
+import { forwardedPayload } from '../lib/payload.mjs';
 
 describe('forwardedPayload', () => {
   it('keeps only the agent fields the collector reads', () => {

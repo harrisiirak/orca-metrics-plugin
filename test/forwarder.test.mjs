@@ -4,7 +4,7 @@ import {
   DEFAULT_COLLECTOR_URL,
   MAX_BUFFERED,
   BUFFER_KEY,
-} from '../plugin/lib/forwarder.mjs';
+} from '../lib/forwarder.mjs';
 
 function fakeOrca(settings = {}, { failGet = false, failSetTimes = 0 } = {}) {
   const stored = new Map();
