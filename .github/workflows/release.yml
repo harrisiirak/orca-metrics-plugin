@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  npm:
+    # npm trusted publishing only accepts GitHub-hosted runners; other forges skip this job.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: Check that the tag matches the package version
+        run: test "v$(node -p "require('./packages/collector/package.json').version")" = "$GITHUB_REF_NAME"
+      - run: pnpm test
+      - name: Publish to npm unless this version is already there
+        working-directory: packages/collector
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Ask the registry itself whether this version exists. A failed request or an
+          # answer that is neither true nor false fails the step before anything is published.
+          metadata="$(curl -fsS https://registry.npmjs.org/orca-metrics)"
+          published="$(printf '%s' "$metadata" | jq --arg v "$version" 'if (.versions | type) == "object" then (.versions | has($v)) else "unknown" end')"
+          case "$published" in
+            true)
+              echo "orca-metrics@$version is already published"
+              ;;
+            false)
+              npm publish --access public
+              ;;
+            *)
+              echo "cannot tell whether orca-metrics@$version is published" >&2
+              exit 1
+              ;;
+          esac

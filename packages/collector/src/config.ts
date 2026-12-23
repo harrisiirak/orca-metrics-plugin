@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { parse, YAMLParseError } from 'yaml';
 import { z } from 'zod';
 
@@ -44,7 +44,10 @@ export function defaultConfigPath(
   );
 }
 
-export function loadConfig(path: string): Config {
+export function loadConfig(
+  path: string,
+  env: Record<string, string | undefined> = process.env,
+): Config {
   let raw: unknown = {};
   try {
     raw = parse(readFileSync(path, 'utf8')) ?? {};
@@ -71,11 +74,38 @@ export function loadConfig(path: string): Config {
     host: file.host ?? '127.0.0.1',
     port: file.port ?? 9464,
     pollIntervalSec: file.pollIntervalSec ?? 30,
-    // The Debian package installs `orca-ide`; a bare `orca` can resolve to the GNOME screen reader.
-    orcaBin: file.orcaBin ?? 'orca-ide',
+    // The Debian package installs the CLI as `orca-ide`, other installs as `orca`, and
+    // `orca-ide` is preferred because a bare `orca` can be the GNOME screen reader.
+    orcaBin: file.orcaBin ?? (env.ORCA_METRICS_ORCA_BIN || defaultOrcaBin(env)),
     workspacesDir: expandHome(file.workspacesDir ?? DEFAULT_WORKSPACES_DIR),
     diskIntervalSec: file.diskIntervalSec ?? 900,
   };
+}
+
+/**
+ * Returns `orca-ide` when a PATH directory in `env` holds an executable file
+ * of that name, otherwise `orca`.
+ */
+export function defaultOrcaBin(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  for (const entry of (env.PATH ?? '').split(delimiter)) {
+    // An empty entry means the current directory, which is not what we want here.
+    if (entry === '') continue;
+    if (isExecutableFile(join(entry, 'orca-ide'))) return 'orca-ide';
+  }
+  return 'orca';
+}
+
+// statSync follows symlinks, so a symlink to an executable counts as one.
+function isExecutableFile(path: string): boolean {
+  try {
+    if (!statSync(path).isFile()) return false;
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Expands a leading `~` to the home directory; other paths are returned unchanged. */

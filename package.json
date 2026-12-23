@@ -1,5 +1,6 @@
 {
-  "name": "orca-metrics",
+  "name": "orca-metrics-plugin",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "type": "module",

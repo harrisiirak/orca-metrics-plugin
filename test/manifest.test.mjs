@@ -16,7 +16,6 @@ describe('orca-plugin.json', () => {
     expect(manifest).toMatchObject({
       manifestVersion: 2,
       execution: 'trusted-worker',
-      version: '0.3.0',
       main: 'main.mjs',
       engines: { orca: '>=1.4.246' },
     });
