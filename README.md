@@ -1,36 +1,97 @@
 # orca-metrics
 
-Metrics for [Orca](https://github.com/stablyai/orca) projects and workspaces.
+orca-metrics is an [Orca](https://github.com/stablyai/orca) plugin and a small collector that export workspace and agent activity as Prometheus metrics.
 
-## Collector (stateless exporter)
+## How it fits together
 
-The collector polls the public Orca CLI (`project list`, `worktree ps`) in the background and
-serves the current state as Prometheus metrics. There is no database; your metrics backend keeps
-the history. It needs Orca running locally and `orca-ide`, the command the Debian package installs, on `PATH`.
-A bare `orca` can resolve to the GNOME screen reader; set `orcaBin` to use another command.
+The Orca plugin sends workspace and agent events to the collector, and the collector polls the Orca CLI (`project list`, `worktree ps`) in the background. The collector serves the current state for Prometheus to scrape, and Grafana reads from Prometheus.
 
-```bash
-pnpm install
-pnpm build
-node packages/collector/dist/cli.js serve     # http://127.0.0.1:9464/metrics
-node packages/collector/dist/cli.js summary   # one-off terminal report (add --json for JSON)
+```text
+Orca plugin (events) --+
+                       +--> collector on 127.0.0.1:9464 --> Prometheus --> Grafana
+Orca CLI (polled)  ----+
 ```
 
-Endpoints: `/metrics` (Prometheus), `/api/summary` (JSON), `/healthz`.
+The collector keeps no history; your metrics backend stores what it scrapes.
 
-### Config
+## Requirements
 
-`~/.config/orca-metrics/config.yaml` (or `$XDG_CONFIG_HOME/orca-metrics/config.yaml`), all
-optional:
+- Orca 1.4.246 or newer with plugins turned on (Settings > Plugins)
+- Orca 1.4.252 or newer for the terminal install in the quick start, since 1.4.246 has no `orca plugin install`
+- Orca running on the collector's machine, with its CLI (`orca-ide` or `orca`) on `PATH`
+- Node.js 22.18 or newer
+- A Prometheus-compatible backend
+
+The plugin was verified on Orca 1.4.302.
+
+Linux is tested. macOS should work but is untested. Windows is not supported.
+
+## Quick start
+
+1. Run the collector with `npx orca-metrics serve`, or install it as a service (see [Running the collector as a service](#running-the-collector-as-a-service)).
+2. Install the plugin, one of two ways:
+   - From a terminal (Orca 1.4.252 or newer), run `orca plugin install harrisiirak/orca-metrics-plugin`. On Debian the command is `orca-ide`. The install command stops with `approval_required`, lists what the plugin asks for and prints the command to run again with `--approve`.
+   - In Orca, open Settings > Plugins, find the plugin, review it and enable it.
+
+   Either way the plugin asks for its own storage, to read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, to be notified when those projects and workspaces change, to be notified when agent status changes, and to read and change its own settings. The plugin does not use terminal contents.
+3. Scrape `127.0.0.1:9464/metrics` (see [Scraping](#scraping)).
+4. Import the dashboard, [`dashboards/orca-metrics.json`](https://github.com/harrisiirak/orca-metrics-plugin/blob/master/dashboards/orca-metrics.json), in Grafana. Download it with:
+
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/harrisiirak/orca-metrics-plugin/master/dashboards/orca-metrics.json
+   ```
+
+   Then go to Dashboards > New > Import and upload the file. The import does not ask for a datasource, so after importing, pick the Prometheus datasource in the **Datasource** dropdown at the top of the dashboard.
+
+## What leaves Orca
+
+- **Plugin to collector:** The plugin posts batches of events to the Collector URL setting, by default `http://127.0.0.1:9464/ingest` on the same machine. Each event has its name, the time the plugin received it, and a payload with only the fields the collector reads: workspace ids, workspace paths, branch names, pane keys, agent states and, on agent status events, Orca's own `receivedAt` time. Every other payload field is dropped, so prompts, task titles, agent messages, terminal ids and session ids are not forwarded.
+- **Collector to the metrics backend:** `/metrics` exposes project names, project ids (a Git project's id names its repository, such as `github:<owner>/<repo>` or `git:<host>/<owner>/<repo>`; other projects use `repo:<id>`), workspace ids (the `worktree` label; for a Git worktree the id contains the workspace's full path), branch names, agent types and states, the paths of leftover directories, and the statuses, timestamps, counts and disk sizes listed under [Metrics](#metrics). Whoever scrapes it, and wherever that scraper writes, receives those. `/api/summary` on the same port also returns project names, branches, workspace statuses and the error text of any source that is down.
+
+Neither the plugin nor the collector sends anything to its author or to any service of its own. There is no telemetry.
+
+## Running the collector as a service
+
+The install script installs the collector from npm into its own folder and runs it as the systemd user service `orca-metrics.service`. Download the script from the repository and run it with `bash`:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/harrisiirak/orca-metrics-plugin/master/scripts/install-service.sh
+bash install-service.sh
+```
+
+Running it again updates the collector, rewrites the unit and restarts the service. The script reads these variables, and each one has a default:
+
+- `NODE_BIN`: the Node.js binary; default is `node` found on `PATH`.
+- `ORCA_BIN`: the Orca CLI; default is `orca-ide` found on `PATH`, else `orca`.
+- `PREFIX`: the folder the npm package goes into; default `~/.local/share/orca-metrics`, or under `$XDG_DATA_HOME` when that is set.
+- `PACKAGE`: the npm package to install; default `orca-metrics@latest`. It may also be a tarball path.
+
+The unit runs as the current user, because the Orca CLI talks to that user's Orca runtime; it starts at boot only when lingering is on (`loginctl enable-linger`).
+
+With nvm, `NODE_BIN=~/.nvm/current/bin/node` keeps the unit working across Node upgrades. That path needs `NVM_SYMLINK_CURRENT=true` in the environment and a later `nvm use`, because a default nvm install creates no `~/.nvm/current` link.
+
+Logs: `journalctl --user -u orca-metrics`.
+
+On macOS, run `npx orca-metrics serve` under a process manager of choice.
+
+## Configuration
+
+The collector reads `~/.config/orca-metrics/config.yaml` (or `$XDG_CONFIG_HOME/orca-metrics/config.yaml`). The file is optional, and each key has a default:
 
 ```yaml
 host: 127.0.0.1
 port: 9464
 pollIntervalSec: 30
-orcaBin: orca-ide
+# orcaBin: orca-ide
+workspacesDir: ~/orca/workspaces
+diskIntervalSec: 900
 ```
 
-### Metrics
+Without `orcaBin` the collector uses the environment variable `ORCA_METRICS_ORCA_BIN` (the service script sets it from `ORCA_BIN`), else `orca-ide` when it is on `PATH`, else `orca`. On a Linux desktop without `orca-ide`, a bare `orca` may be the GNOME screen reader; set `orcaBin` to the Orca CLI's full path then.
+
+## Metrics
+
+### Workspaces and projects
 
 A *workspace* is any Orca worktree, the project's main checkout included; `main="true"` marks the checkout.
 
@@ -45,57 +106,15 @@ A *workspace* is any Orca worktree, the project's main checkout included; `main=
 | `orca_collector_source_up`, `orca_collector_poll_errors_total`, `orca_collector_last_success_timestamp_seconds`, `orca_collector_poll_duration_seconds` | runtime, source |
 | `orca_collector_snapshot_truncated` (0/1) | runtime |
 
-If a poll fails, the last good snapshot is still served. Alert on `orca_collector_source_up == 0`
-or on a stale `orca_collector_last_success_timestamp_seconds`.
+If a poll fails, the last good snapshot is still served. Alert on `orca_collector_source_up == 0` or on a stale `orca_collector_last_success_timestamp_seconds`.
 
-### Lifecycle queries (PromQL)
-
-| Question | PromQL |
-|---|---|
-| Active workspaces per project | `sum by (project) (orca_workspaces{archived="false"})` |
-| Workspace age | `time() - orca_workspace_created_timestamp_seconds` |
-| Idle time | `time() - orca_workspace_last_activity_timestamp_seconds` |
-| Stale (idle > 7 days) | `count((time() - orca_workspace_last_activity_timestamp_seconds) > 7 * 86400)` |
-| Created in the last 24h (still present) | `count(orca_workspace_created_timestamp_seconds > time() - 86400)` |
-| Removed in the last 24h | `count(count by (runtime, worktree) (last_over_time(orca_workspace_info[1d])) unless on (runtime, worktree) orca_workspace_info)` |
-| Lifetime of workspaces removed in the last 24h | `(last_over_time(timestamp(orca_workspace_created_timestamp_seconds)[1d:1m]) - last_over_time(orca_workspace_created_timestamp_seconds[1d])) unless on (runtime, worktree) orca_workspace_created_timestamp_seconds` |
-| Time to first PR | `min_over_time(timestamp(orca_workspace_pr_linked == 1)[30d:5m]) - on (runtime, worktree) orca_workspace_created_timestamp_seconds` |
-
-The subquery resolutions (`1m`, `5m`) bound the precision of the removal and PR times.
-
-Gaps in scraping (the collector or Prometheus down longer than the 5-minute staleness window) make
-every workspace look removed in the "removed"/"lifetime" queries for that window; this is the
-accepted cost of the stateless design.
-
-## Agent activity and the Orca plugin
+### Agent activity and the plugin
 
 The collector tracks how long each agent pane spends in each state (`working`, `blocked`, `waiting`, `done`).
 
 The poll of `orca worktree ps` alone gives poll-interval precision; the Orca plugin at the root of this repository forwards `agent.status.changed`, `workspace.created` and `workspace.removed` events to `POST /ingest`, so state changes between polls are timed exactly.
 
-Prompts, task titles and agent messages are never read or exported; the plugin forwards only workspace ids, paths, branches, pane keys, agent states and event times.
-
-### Installing the plugin
-
-The plugin needs Orca 1.4.246 or newer and was verified on Orca 1.4.302. The plugin system must be on (Settings › Plugins).
-
-1. Start the collector: `node packages/collector/dist/cli.js serve`.
-2. In Orca, open Settings › Plugins › Development folders and add the repository root (absolute path of the checkout). Adding the folder opens no dialog; the plugin row shows that it needs review.
-3. Click **Review & enable** on the Workspace Metrics for Prometheus row. The prompt lists the same grants that `orca-ide plugin validate .` prints, including reading your projects, workspaces and their terminals, and a trusted-worker notice that the plugin runs its own code in a separate Node.js process with your user account's access to the Orca host. Then click **Enable plugin**.
-
-`orca-ide plugin validate .` checks the folder the way Orca loads it.
-
-Orca restarts the plugin when a file in its folder changes, but only when it can hash the folder, and it skips `.git`, `.orca` and `node_modules` when hashing. A folder with a symlink cannot be hashed, so an Orca worktree, whose shared folders are symlinks, can keep running the old code after a source edit; run `orca-ide plugin restart local.workspace-metrics` after each change there, or use a plain checkout for automatic reload.
-
-A change to what the plugin asks for stops it until **Review & enable** is clicked again; update the collector first, since it must accept what the new plugin sends.
-
-On a headless `orca serve` host, the plugin must be registered in the server's profile, since agent events come from the runtime; the desktop client paired to that server edits the server's settings.
-
-The plugin sends events to `http://127.0.0.1:9464/ingest`; the plugin's **Collector URL** setting in Settings › Plugins overrides it.
-
-While the collector is down, the plugin buffers up to 500 events in its storage and delivers them with the next event after the collector is back; there is no retry timer, so buffered events wait for the next agent state change.
-
-### Metrics
+Prompts, task titles and agent messages are never kept or exported: the Orca CLI's output contains them, and the collector drops them when it reads it. The plugin forwards only workspace ids, paths, branches, pane keys, agent states and event times.
 
 | Metric | Type | Labels |
 |---|---|---|
@@ -115,19 +134,7 @@ Counters live in memory and reset when the collector restarts; `rate()` and `inc
 
 `orca_plugin_last_event_timestamp_seconds` is absent until the first event arrives.
 
-### Agent queries (PromQL)
-
-| Question | PromQL |
-|---|---|
-| Agent busy time per day, by agent type | `sum by (agent_type) (increase(orca_agent_state_seconds_total{state="working"}[1d]))` |
-| Time agents waited on you, per day | `sum(increase(orca_agent_state_seconds_total{state=~"blocked\|waiting"}[1d]))` |
-| Agents working right now | `sum by (agent_type) (orca_agent_panes{state="working"})` |
-| Plugin delivering (while agents are active) | `time() - orca_plugin_last_event_timestamp_seconds < 3600` |
-| Refused plugin requests | `sum by (reason) (increase(orca_plugin_requests_rejected_total[1h]))` |
-
-`/ingest` is unauthenticated and bound to localhost; any local process can post to it.
-
-## Leftover worktrees and disk use
+### Leftover worktrees and disk use
 
 Every `diskIntervalSec` the collector scans the workspace root, compares it with Orca's workspace list and measures disk use; this runs only for the local runtime.
 
@@ -139,15 +146,6 @@ The first sample runs after the first successful CLI poll, so a collector whose 
 
 A missing workspace root is treated as "no workspaces yet" (the source stays up and no leftovers are reported); only an unreadable root marks the `filesystem` source down.
 
-### Settings
-
-```yaml
-workspacesDir: ~/orca/workspaces
-diskIntervalSec: 900
-```
-
-### Metrics
-
 | Metric | Labels | Meaning |
 |---|---|---|
 | `orca_workspace_disk_bytes` | runtime, project, worktree | Allocated disk bytes of the workspace directory |
@@ -157,7 +155,7 @@ diskIntervalSec: 900
 
 Scanner health is exposed through the existing `orca_collector_source_up`, `orca_collector_poll_errors_total`, `orca_collector_last_success_timestamp_seconds` and `orca_collector_poll_duration_seconds` with `source="filesystem"`.
 
-### Leftover kinds
+#### Leftover kinds
 
 `untracked_dir` is a directory under the workspace root that Orca does not list; remove it with `git worktree remove` from its repo, or delete the directory.
 
@@ -175,6 +173,37 @@ A workspace removed in Orca after the collector's last poll can appear as `missi
 
 Sizes are allocated bytes, and pnpm hard links count in full for each workspace, so the sum over workspaces can exceed real disk use.
 
+## Queries
+
+### Lifecycle queries (PromQL)
+
+| Question | PromQL |
+|---|---|
+| Active workspaces per project | `sum by (project) (orca_workspaces{archived="false"})` |
+| Workspace age | `time() - orca_workspace_created_timestamp_seconds` |
+| Idle time | `time() - orca_workspace_last_activity_timestamp_seconds` |
+| Stale (idle > 7 days) | `count((time() - orca_workspace_last_activity_timestamp_seconds) > 7 * 86400)` |
+| Created in the last 24h (still present) | `count(orca_workspace_created_timestamp_seconds > time() - 86400)` |
+| Removed in the last 24h | `count(count by (runtime, worktree) (last_over_time(orca_workspace_info[1d])) unless on (runtime, worktree) orca_workspace_info)` |
+| Lifetime of workspaces removed in the last 24h | `(last_over_time(timestamp(orca_workspace_created_timestamp_seconds)[1d:1m]) - last_over_time(orca_workspace_created_timestamp_seconds[1d])) unless on (runtime, worktree) orca_workspace_created_timestamp_seconds` |
+| Time to first PR | `min_over_time(timestamp(orca_workspace_pr_linked == 1)[30d:5m]) - on (runtime, worktree) orca_workspace_created_timestamp_seconds` |
+
+The subquery resolutions (`1m`, `5m`) bound the precision of the removal and PR times.
+
+Gaps in scraping (the collector or Prometheus down longer than the 5-minute staleness window) make every workspace look removed in the "removed"/"lifetime" queries for that window; this is the accepted cost of the stateless design.
+
+### Agent queries (PromQL)
+
+| Question | PromQL |
+|---|---|
+| Agent busy time per day, by agent type | `sum by (agent_type) (increase(orca_agent_state_seconds_total{state="working"}[1d]))` |
+| Time agents waited on you, per day | `sum(increase(orca_agent_state_seconds_total{state=~"blocked\|waiting"}[1d]))` |
+| Agents working right now | `sum by (agent_type) (orca_agent_panes{state="working"})` |
+| Plugin delivering (while agents are active) | `time() - orca_plugin_last_event_timestamp_seconds < 3600` |
+| Refused plugin requests | `sum by (reason) (increase(orca_plugin_requests_rejected_total[1h]))` |
+
+`/ingest` is unauthenticated and bound to localhost; any local process can post to it.
+
 ### Disk queries (PromQL)
 
 | Question | PromQL |
@@ -187,19 +216,11 @@ Sizes are allocated bytes, and pnpm hard links count in full for each workspace,
 
 The "Leftover list out of date" threshold of 3600 seconds assumes the default `diskIntervalSec` of 900; otherwise use about 2 x `diskIntervalSec`.
 
-## Running the collector as a service
-
-`scripts/install-service.sh` builds the collector and installs it as the systemd user service `orca-metrics.service`; re-running it rebuilds, rewrites the unit and restarts the service.
-
-The unit runs as the current user, because the Orca CLI talks to that user's Orca runtime; it starts at boot only when lingering is on (`loginctl enable-linger`).
-
-`NODE_BIN` and `ORCA_BIN` override the `node` and `orca-ide` found on `PATH`; with nvm, `NODE_BIN=~/.nvm/current/bin/node` keeps the unit working across Node upgrades.
-
-Logs: `journalctl --user -u orca-metrics`.
-
-## Scraping the metrics
+## Scraping
 
 The collector keeps no history; a Prometheus-compatible backend scrapes `/metrics` and stores it.
+
+Endpoints: `/metrics` (Prometheus), `/api/summary` (JSON), `/healthz`.
 
 `/metrics` and `/ingest` share one listen address, and `/ingest` accepts writes without authentication, so exposing the collector beyond localhost also exposes `/ingest`.
 
@@ -243,3 +264,35 @@ scrape_configs:
 ```
 
 A 30 s scrape interval matches the default `pollIntervalSec`; scraping faster returns the same snapshot more often.
+
+## Plugin behaviour
+
+Orca's review prompt includes a trusted-worker notice: the plugin runs its own code in a separate Node.js process with your user account's access to the Orca host.
+
+The plugin sends events to `http://127.0.0.1:9464/ingest`; the plugin's **Collector URL** setting in Settings > Plugins overrides it.
+
+While the collector is down, the plugin buffers up to 500 events in its storage. There is no retry timer, so buffered events are delivered with the next forwarded event after the collector is back, and the plugin also tries to send them when it is deactivated.
+
+A change to what the plugin asks for stops it until **Review & enable** is clicked again; update the collector first, since it must accept what the new plugin sends.
+
+On a headless `orca serve` host, plugin events need the Electron runtime: set `ORCA_SERVE_RUNTIME=electron` for the server, because the default orcad runtime has no plugin service and then only the CLI-polled metrics arrive. Register the plugin in that server's profile, since the desktop client paired to that server edits the server's settings.
+
+## Development
+
+From the repository root:
+
+```bash
+pnpm install
+pnpm test
+pnpm lint
+```
+
+Load the repository root as a development plugin with `orca plugin dev load .`, or in Orca add the repository root under Settings > Plugins > Development folders. Adding the folder opens no dialog; the plugin row shows that it needs review. Click **Review & enable** on the Workspace Metrics for Prometheus row. The prompt lists the same grants that `orca plugin validate .` prints, including reading your projects, workspaces and their terminals. Then click **Enable plugin**.
+
+`orca plugin validate .` checks the folder the way Orca loads it.
+
+Orca restarts the plugin when a file in its folder changes, but only when it can hash the folder, and it skips `.git`, `.orca` and `node_modules` when hashing. A folder with a symlink cannot be hashed, so an Orca worktree, whose shared folders are symlinks, can keep running the old code after a source edit; run `orca plugin restart local.workspace-metrics` after each change there, or use a plain checkout for automatic reload.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
