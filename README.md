@@ -295,6 +295,16 @@ Load the repository root as a development plugin with `orca plugin dev load .`, 
 
 Orca restarts the plugin when a file in its folder changes, but only when it can hash the folder, and it skips `.git`, `.orca` and `node_modules` when hashing. A folder with a symlink cannot be hashed, so an Orca worktree, whose shared folders are symlinks, can keep running the old code after a source edit; run `orca plugin restart local.workspace-metrics` after each change there, or use a plain checkout for automatic reload.
 
+### Releases
+
+Run `pnpm run release 0.5.0` on `master`, or pass `patch`, `minor` or `major` instead of a version; the version must be higher than the latest release. The command sets the version in the three files (`package.json`, `packages/collector/package.json` and `orca-plugin.json`), rebuilds `CHANGELOG.md` from the commit messages, then commits and tags the release.
+
+If the command refuses after it has edited the files, or a commit hook rejects the release commit, the edits stay behind and the next run fails on the dirty tree. For an abandoned attempt with no release commit, `git restore --source=HEAD --staged --worktree package.json packages/collector/package.json orca-plugin.json CHANGELOG.md` undoes them.
+
+Push the commit and the tag with `git push --atomic origin master v0.5.0`. The tag publishes `orca-metrics` to npm and creates the release with that changelog section.
+
+`CHANGELOG.md` is generated and not edited by hand.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

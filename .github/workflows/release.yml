@@ -5,15 +5,15 @@ on:
     tags: ['v*']
 
 jobs:
-  npm:
-    # npm trusted publishing only accepts GitHub-hosted runners; other forges skip this job.
-    if: github.server_url == 'https://github.com'
+  release:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -23,8 +23,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check that the tag matches the package version
         run: test "v$(node -p "require('./packages/collector/package.json').version")" = "$GITHUB_REF_NAME"
+      - name: Take the release notes from the changelog
+        run: |
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## / { found = ($2 == version); next } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '^- ' "$RUNNER_TEMP/notes.md"
       - run: pnpm test
       - name: Publish to npm unless this version is already there
+        # npm trusted publishing only accepts GitHub-hosted runners; other forges skip this step.
+        if: github.server_url == 'https://github.com'
         working-directory: packages/collector
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -41,6 +47,28 @@ jobs:
               ;;
             *)
               echo "cannot tell whether orca-metrics@$version is published" >&2
+              exit 1
+              ;;
+          esac
+      - name: Create the release unless it exists
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          # GitHub and Forgejo take the same request here.
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"
+          status="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: token $TOKEN" "$api/tags/$GITHUB_REF_NAME")"
+          case "$status" in
+            200)
+              echo "release $GITHUB_REF_NAME already exists"
+              ;;
+            404)
+              jq -n --arg tag "$GITHUB_REF_NAME" --rawfile body "$RUNNER_TEMP/notes.md" \
+                '{tag_name: $tag, name: $tag, body: $body}' > "$RUNNER_TEMP/release.json"
+              curl -sS --fail-with-body -X POST "$api" -H "Authorization: token $TOKEN" \
+                -H 'Content-Type: application/json' -d "@$RUNNER_TEMP/release.json"
+              ;;
+            *)
+              echo "cannot tell whether release $GITHUB_REF_NAME exists (HTTP $status)" >&2
               exit 1
               ;;
           esac

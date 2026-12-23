@@ -17,4 +17,18 @@ describe('package versions', () => {
     expect(collectorVersion).toBe(manifestVersion);
     expect(rootVersion).toBe(manifestVersion);
   });
+
+  it('has a changelog section for the current version', () => {
+    const manifestVersion = readJson('../orca-plugin.json').version;
+    const changelogLines = readFileSync(
+      new URL('../CHANGELOG.md', import.meta.url),
+      'utf8',
+    ).split('\n');
+
+    expect(
+      changelogLines.some((line) =>
+        line.startsWith(`## ${manifestVersion} - `),
+      ),
+    ).toBe(true);
+  });
 });
