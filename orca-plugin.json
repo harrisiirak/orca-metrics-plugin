@@ -11,8 +11,19 @@
   "license": "MIT",
   "screenshots": [
     {
-      "path": "dashboards/screenshot.png",
-      "alt": "Grafana dashboard with agent busy time, workspace counts and collector health"
+      "path": "dashboards/screenshot-agents.png",
+      "alt": "Grafana dashboard section with agent counts, busy time and waiting time per project",
+      "caption": "Agents"
+    },
+    {
+      "path": "dashboards/screenshot-workspaces.png",
+      "alt": "Grafana dashboard section with workspace counts, the active workspaces table and workspaces per project",
+      "caption": "Workspaces"
+    },
+    {
+      "path": "dashboards/screenshot-collector.png",
+      "alt": "Grafana dashboard section with disk use per workspace and collector health",
+      "caption": "Disk use and collector health"
     }
   ],
   "engines": { "orca": ">=1.4.246" },

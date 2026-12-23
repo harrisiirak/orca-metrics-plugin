@@ -50,16 +50,31 @@ describe('orca-plugin.json', () => {
     expect(manifest.author).toEqual({ name: 'Harri Siirak' });
   });
 
-  it('lists a dashboard screenshot that exists in the repository', () => {
+  it('lists one screenshot for each dashboard section', () => {
     expect(manifest.screenshots).toEqual([
       {
-        path: 'dashboards/screenshot.png',
-        alt: 'Grafana dashboard with agent busy time, workspace counts and collector health',
+        path: 'dashboards/screenshot-agents.png',
+        alt: 'Grafana dashboard section with agent counts, busy time and waiting time per project',
+        caption: 'Agents',
+      },
+      {
+        path: 'dashboards/screenshot-workspaces.png',
+        alt: 'Grafana dashboard section with workspace counts, the active workspaces table and workspaces per project',
+        caption: 'Workspaces',
+      },
+      {
+        path: 'dashboards/screenshot-collector.png',
+        alt: 'Grafana dashboard section with disk use per workspace and collector health',
+        caption: 'Disk use and collector health',
       },
     ]);
-    expect(
-      existsSync(new URL('../dashboards/screenshot.png', import.meta.url)),
-    ).toBe(true);
+  });
+
+  it('ships every screenshot the manifest lists', () => {
+    const missing = manifest.screenshots
+      .map((shot) => shot.path)
+      .filter((path) => !existsSync(new URL(`../${path}`, import.meta.url)));
+    expect(missing).toEqual([]);
   });
 
   it('declares the collectorUrl setting with the forwarder default', () => {
