@@ -2,6 +2,8 @@
 
 orca-metrics is an [Orca](https://github.com/stablyai/orca) plugin and a small collector that export workspace and agent activity as Prometheus metrics.
 
+![Grafana dashboard with agent busy time, workspace counts and collector health](dashboards/screenshot.png)
+
 ## How it fits together
 
 The Orca plugin sends workspace and agent events to the collector, and the collector polls the Orca CLI (`project list`, `worktree ps`) in the background. The collector serves the current state for Prometheus to scrape, and Grafana reads from Prometheus.

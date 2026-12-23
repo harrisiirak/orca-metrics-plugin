@@ -9,6 +9,12 @@
   "author": { "name": "Harri Siirak" },
   "repository": "https://github.com/harrisiirak/orca-metrics-plugin",
   "license": "MIT",
+  "screenshots": [
+    {
+      "path": "dashboards/screenshot.png",
+      "alt": "Grafana dashboard with agent busy time, workspace counts and collector health"
+    }
+  ],
   "engines": { "orca": ">=1.4.246" },
   "main": "main.mjs",
   "contributes": {

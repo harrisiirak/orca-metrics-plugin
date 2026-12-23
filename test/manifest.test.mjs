@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_COLLECTOR_URL } from '../lib/forwarder.mjs';
 
@@ -48,6 +48,18 @@ describe('orca-plugin.json', () => {
       'https://github.com/harrisiirak/orca-metrics-plugin',
     );
     expect(manifest.author).toEqual({ name: 'Harri Siirak' });
+  });
+
+  it('lists a dashboard screenshot that exists in the repository', () => {
+    expect(manifest.screenshots).toEqual([
+      {
+        path: 'dashboards/screenshot.png',
+        alt: 'Grafana dashboard with agent busy time, workspace counts and collector health',
+      },
+    ]);
+    expect(
+      existsSync(new URL('../dashboards/screenshot.png', import.meta.url)),
+    ).toBe(true);
   });
 
   it('declares the collectorUrl setting with the forwarder default', () => {
